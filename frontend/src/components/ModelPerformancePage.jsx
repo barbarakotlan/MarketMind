@@ -80,7 +80,7 @@ const ModelPerformancePage = () => {
     };
 
     const selectedExplainability = evaluationData?.models?.[selectedModel]?.explainability;
-    const selectedModelSupportsShap = ['linear_regression', 'random_forest', 'xgboost'].includes(selectedModel);
+    const selectedModelSupportsShap = ['linear_regression', 'random_forest', 'gradient_boosting', 'xgboost'].includes(selectedModel);
 
     return (
         <div className="ui-page animate-fade-in space-y-8">
@@ -306,7 +306,7 @@ const ModelPerformancePage = () => {
                     <div className="ui-panel p-6">
                         <h3 className="mb-2 text-xl font-semibold text-mm-text-primary">Explainability</h3>
                         <p className="mb-6 text-sm text-mm-text-secondary">
-                            SHAP is available for Linear Regression, Random Forest, and XGBoost in deep evaluation mode.
+                            SHAP is available for Linear Regression, Random Forest, Gradient Boosting, and XGBoost in deep evaluation mode.
                         </p>
 
                         {selectedExplainability ? (
@@ -349,7 +349,7 @@ const ModelPerformancePage = () => {
                             <div className="ui-panel-subtle p-4 text-sm text-mm-text-secondary">
                                 {selectedModelSupportsShap
                                     ? 'Run deep evaluation to generate SHAP explainability for this model.'
-                                    : 'SHAP explanations are unavailable for this model. Use Linear Regression, Random Forest, or XGBoost in deep mode.'}
+                                    : 'SHAP explanations are unavailable for this model. Use Linear Regression, Random Forest, Gradient Boosting, or XGBoost in deep mode.'}
                             </div>
                         )}
                     </div>
@@ -359,7 +359,7 @@ const ModelPerformancePage = () => {
                         <ul className="space-y-1 text-sm">
                             <li>• Rolling window backtesting with model retraining every 5 days</li>
                             <li>• Versioned forecasting feature spec with lag, rolling trend, volatility, momentum, volume, and session features</li>
-                            <li>• Ensemble now blends AutoARIMA, Linear Regression, Random Forest, and XGBoost</li>
+                            <li>• Ensemble now blends AutoARIMA, Linear Regression, Random Forest, Gradient Boosting, and XGBoost</li>
                             <li>• Metrics: MAE, MAPE, R², and directional accuracy</li>
                             <li>• Past performance does not guarantee future results</li>
                         </ul>

@@ -22,10 +22,19 @@ afterEach(() => {
 });
 
 describe('StepTerminals', () => {
+    test('shows a reproducible simulated forecast without invented performance scores', () => {
+        render(<StepTerminals />);
+        const forecast = screen.getByText(/marketmind forecast AAPL/);
+        expect(forecast).toHaveTextContent('Gradient boosting');
+        expect(forecast).toHaveTextContent('$274.08 (+1.73%)');
+        expect(forecast).not.toHaveTextContent(/accuracy|confidence/i);
+        expect(screen.queryByText(/marketmind trade/)).not.toBeInTheDocument();
+    });
+
     test('renders the three how-it-works step titles', () => {
         render(<StepTerminals />);
-        expect(screen.getByText('Search Any Asset')).toBeInTheDocument();
-        expect(screen.getByText('Analyze the AI Forecast')).toBeInTheDocument();
-        expect(screen.getByText('Trade Risk-Free')).toBeInTheDocument();
+        expect(screen.getByText('Check the Quote')).toBeInTheDocument();
+        expect(screen.getByText('Explore the Forecast')).toBeInTheDocument();
+        expect(screen.getByText('Try a Paper Trade')).toBeInTheDocument();
     });
 });

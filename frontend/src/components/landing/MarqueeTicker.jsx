@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 
-// Live-ticker strip beneath the landing navbar: interleaves mock quotes and
+// Sample ticker strip beneath the landing navbar: interleaves mock quotes and
 // headlines into a seamless CSS marquee that pauses on hover.
 function MarqueeTicker() {
     const [stocks, setStocks] = useState([]);
@@ -26,9 +26,9 @@ function MarqueeTicker() {
 
         // Mock news headlines
         const mockNews = [
-            { type: 'news', text: 'Fed signals potential rate cuts in coming months', source: 'Reuters' },
-            { type: 'news', text: 'Tech stocks rally on strong AI earnings', source: 'Bloomberg' },
-            { type: 'news', text: 'Oil prices stabilize amid Middle East tensions', source: 'CNBC' },
+            { type: 'news', text: 'Fed signals potential rate cuts in coming months' },
+            { type: 'news', text: 'Tech stocks rally on strong AI earnings' },
+            { type: 'news', text: 'Oil prices stabilize amid Middle East tensions' },
         ];
 
         setStocks(mockStocks);
@@ -75,13 +75,13 @@ function MarqueeTicker() {
             onMouseEnter={() => setPaused(true)}
             onMouseLeave={() => setPaused(false)}
         >
-            {/* LIVE badge — fixed left */}
+            {/* Demo badge — fixed left */}
             <div className="absolute left-0 top-0 bottom-0 z-10 flex items-center gap-2 pl-3 pr-4 bg-gray-900 border-r border-gray-700/60">
                 <span className="relative flex h-2 w-2 flex-shrink-0">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75" />
                     <span className="relative inline-flex rounded-full h-2 w-2 bg-red-600" />
                 </span>
-                <span className="text-xs font-bold text-gray-400 uppercase tracking-wider whitespace-nowrap">Live</span>
+                <span className="text-xs font-bold text-gray-400 uppercase tracking-wider whitespace-nowrap">Demo</span>
             </div>
 
             {/* Scrolling strip */}
@@ -117,9 +117,6 @@ function MarqueeTicker() {
                                     News
                                 </span>
                                 <span className="text-xs text-gray-300 truncate">{item.text}</span>
-                                {item.source && (
-                                    <span className="text-xs text-gray-600 flex-shrink-0">— {item.source}</span>
-                                )}
                             </div>
                         )
                     )}

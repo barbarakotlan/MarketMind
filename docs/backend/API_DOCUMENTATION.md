@@ -135,7 +135,7 @@ GET /predict/<model>/<ticker>
 GET /predict/ensemble/<ticker>
 ```
 
-**Description:** Generate a 7 trading-session ensemble forecast using AutoARIMA, Linear Regression, Random Forest, and XGBoost.
+**Description:** Generate a 7 trading-session ensemble forecast using AutoARIMA, Linear Regression, Random Forest, Gradient Boosting, and XGBoost.
 
 **Parameters:**
 - `ticker` (string, path, required): Stock ticker symbol

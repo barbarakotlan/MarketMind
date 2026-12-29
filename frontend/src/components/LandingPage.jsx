@@ -16,12 +16,12 @@ import DashboardPreview from './landing/DashboardPreview';
 const FEATURES = [
     {
         icon: Brain, title: 'AI-Powered Predictions',
-        desc: 'Unified forecasting stack combining AutoARIMA, Random Forest, XGBoost, and Linear Regression for 7 trading-session forecasts with model-level breakdown.',
+        desc: 'Unified forecasting stack combining AutoARIMA, Random Forest, Gradient Boosting, XGBoost, and Linear Regression for 7 trading-session forecasts with model-level breakdown.',
         accent: 'from-blue-500 to-indigo-600', glow: 'hover:shadow-blue-500/15',
     },
     {
         icon: BarChart3, title: 'Professional Backtesting',
-        desc: 'Rolling-window evaluation with 40+ performance metrics — Sharpe ratio, Sortino, max drawdown, win rate, and risk-adjusted returns.',
+        desc: 'Compare forecasts with observed closes in rolling backtests. Review MAE, RMSE, MAPE, R² and directional accuracy.',
         accent: 'from-purple-500 to-violet-600', glow: 'hover:shadow-purple-500/15',
     },
     {
@@ -47,8 +47,8 @@ const FEATURES = [
 ];
 
 const STATS = [
-    { value: '4',    label: 'Prod. Models',  sub: 'AutoARIMA · RF · XGBoost · Linear' },
-    { value: '40+',  label: 'Perf. Metrics', sub: 'Sharpe · Sortino · Max Drawdown' },
+    { value: '5',    label: 'Ensemble Models',  sub: 'AutoARIMA · RF · GB · XGBoost · Linear' },
+    { value: '7',    label: 'Trading Sessions', sub: 'Ensemble forecast horizon' },
     { value: '6',    label: 'Asset Classes', sub: 'Stocks · Forex · Crypto · More' },
     { value: '$100k',label: 'Paper Capital', sub: 'Risk-free trading sandbox' },
 ];
@@ -85,7 +85,7 @@ const LandingPage = ({ onEnterApp }) => {
             }`}>
                 <div className="max-w-7xl mx-auto px-6 h-14 flex items-center justify-between">
                     <motion.img
-                        src={isDarkMode ? 'marketmindtransparentdark.png' : 'marketmindtransparent.png'}
+                        src={isDarkMode ? 'marketmindtransparent.png' : 'marketmindtransparentdark.png'}
                         alt="MarketMind"
                         className="h-8 w-auto object-contain"
                         initial={{ opacity: 0, filter: 'blur(6px)' }}
@@ -355,7 +355,7 @@ const LandingPage = ({ onEnterApp }) => {
             <footer className="border-t border-gray-200 dark:border-gray-800 py-8 px-6">
                 <div className="max-w-7xl mx-auto flex flex-col items-center justify-center gap-3 text-center">
                     <img
-                        src={isDarkMode ? 'marketmindtransparentdark.png' : 'marketmindtransparent.png'}
+                        src={isDarkMode ? 'marketmindtransparent.png' : 'marketmindtransparentdark.png'}
                         alt="MarketMind"
                         className="h-7 w-auto object-contain opacity-70"
                     />

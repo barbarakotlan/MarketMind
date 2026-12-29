@@ -28,6 +28,17 @@ afterEach(() => {
 });
 
 describe('LandingPage', () => {
+    test('labels examples and describes the actual ensemble and backtest measures', () => {
+        render(<LandingPage onEnterApp={vi.fn()} />);
+        expect(screen.getByText('Ensemble Models').parentElement).toHaveTextContent('5');
+        expect(screen.getByText('Trading Sessions').parentElement).toHaveTextContent('7');
+        expect(screen.getByText(/MAE, RMSE, MAPE, R² and directional accuracy/)).toBeInTheDocument();
+        expect(screen.queryByText(/40\+/)).not.toBeInTheDocument();
+        expect(screen.getByText('Simulated dashboard')).toBeInTheDocument();
+        expect(screen.getAllByText('Simulated example')).toHaveLength(3);
+        expect(screen.getByText('Demo')).toBeInTheDocument();
+    });
+
     test('renders the nav and hero and triggers onEnterApp from the CTA', () => {
         const onEnterApp = vi.fn();
         render(<LandingPage onEnterApp={onEnterApp} />);

@@ -42,7 +42,7 @@ function DashboardPreview() {
                     <span className="w-3 h-3 rounded-full bg-red-500/70" />
                     <span className="w-3 h-3 rounded-full bg-yellow-500/70" />
                     <span className="w-3 h-3 rounded-full bg-green-500/70" />
-                    <span className="ml-4 text-xs text-gray-500 font-mono">marketmind · dashboard</span>
+                    <span className="ml-4 text-xs text-gray-500 font-mono">Simulated dashboard</span>
                 </div>
                 <div className="p-5 space-y-4">
                     {/* Ticker row */}
@@ -77,7 +77,7 @@ function DashboardPreview() {
                         <div className="bg-gray-800/60 rounded-xl border border-blue-500/20 p-3">
                             <div className="flex items-center gap-2 mb-2">
                                 <Brain className="w-3.5 h-3.5 text-blue-400" />
-                                <span className="text-xs text-gray-400">AI Forecast · 7d</span>
+                                <span className="text-xs text-gray-400">Forecast · 7 sessions</span>
                             </div>
                             <div className="flex items-end gap-2">
                                 <span className="text-xl font-bold text-white">$194.80</span>

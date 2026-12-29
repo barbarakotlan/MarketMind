@@ -4,69 +4,44 @@ import { Search, Brain, Briefcase } from 'lucide-react';
 
 const BINARY_CHARS = ['0', '1', '░', '▒', '▓'];
 
+// Quote and forecast match the standalone agent demo snapshot.
 const STEPS = [
     {
-        num: '1',
-        icon: Search,
-        title: 'Search Any Asset',
+        num: '1', icon: Search, title: 'Check the Quote',
         terminal: [
-            { text: 'marketmind search AAPL', prefix: '$', color: 'text-gray-300' },
-            { text: 'connecting to data feeds...', color: 'text-gray-500', dim: true, think: 200 },
-            { text: '[OK] price data received (14ms)', color: 'text-emerald-400' },
-            { text: '[OK] fundamentals loaded', color: 'text-emerald-400' },
-            { text: '[OK] 24 recent news articles', color: 'text-emerald-400' },
-            { text: '┌─ AAPL ─ Apple Inc. ─────┐', color: 'text-blue-400' },
-            { text: '│ Price: $182.52 ▲ 1.24%  │', color: 'text-gray-300' },
-            { text: '│ Market Cap: $2.84T      │', color: 'text-gray-300' },
-            { text: '│ P/E: 28.4 | EPS: $6.43  │', color: 'text-gray-300' },
-            { text: '└─────────────────────────┘', color: 'text-blue-400' },
+            { text: 'marketmind quote AAPL', prefix: '$', color: 'text-blue-400' },
+            { text: 'Apple · AAPL', color: 'text-gray-300' },
+            { text: 'Oct 31, 2025', color: 'text-gray-300' },
+            { text: 'Close     $269.43', color: 'text-gray-300' },
+            { text: 'Change    +0.92%', color: 'text-emerald-400' },
         ],
-        body: 'Enter a ticker to instantly surface price data, company overview, analyst ratings, key metrics, and recent news.'
+        body: 'Look up the simulated close and daily change for Apple.',
     },
     {
-        num: '2',
-        icon: Brain,
-        title: 'Analyze the AI Forecast',
+        num: '2', icon: Brain, title: 'Explore the Forecast',
         terminal: [
-            { text: 'marketmind predict AAPL --sessions 7', prefix: '$', color: 'text-gray-300' },
-            { text: 'loading forecasting stack...', color: 'text-gray-500', dim: true, think: 150 },
-            { text: '▶ AutoARIMA ...............', color: 'text-purple-400', think: 180 },
-            { text: '  accuracy: 84.6% ✓', color: 'text-gray-400' },
-            { text: '▶ Random Forest ...........', color: 'text-purple-400', think: 300 },
-            { text: '  accuracy: 87.3% ✓', color: 'text-gray-400' },
-            { text: '▶ XGBoost .................', color: 'text-purple-400', think: 250 },
-            { text: '  accuracy: 89.1% ✓', color: 'text-gray-400' },
-            { text: '▶ Linear Regression .......', color: 'text-purple-400', think: 200 },
-            { text: '  accuracy: 82.7% ✓', color: 'text-gray-400' },
-            { text: '', color: 'text-gray-400' },
-            { text: '╔═ 7-SESSION FORECAST ═════╗', color: 'text-emerald-500' },
-            { text: '║  Direction: BULLISH ▲    ║', color: 'text-emerald-400' },
-            { text: '║  Confidence: 84.2%       ║', color: 'text-emerald-400' },
-            { text: '║  Target: $190.12 (+4.2%) ║', color: 'text-emerald-400' },
-            { text: '╚══════════════════════════╝', color: 'text-emerald-500' },
+            { text: 'marketmind forecast AAPL', prefix: '$', color: 'text-blue-400' },
+            { text: 'Nov 11, 2025 · 7 sessions', color: 'text-gray-300' },
+            { text: 'Linear regression  $270.05', color: 'text-gray-300' },
+            { text: 'Random forest      $275.28', color: 'text-gray-300' },
+            { text: 'Gradient boosting  $272.43', color: 'text-gray-300' },
+            { text: 'XGBoost            $277.43', color: 'text-gray-300' },
+            { text: 'AutoARIMA          $271.98', color: 'text-gray-300' },
+            { text: 'Ensemble   $274.08 (+1.73%)', color: 'text-emerald-400' },
         ],
-        body: 'See a 7 trading-session directional prediction with per-model breakdown, confidence scoring, and full backtesting results.'
+        body: 'Compare the five model estimates with the weighted forecast. The projected move is an estimate.',
     },
     {
-        num: '3',
-        icon: Briefcase,
-        title: 'Trade Risk-Free',
+        num: '3', icon: Briefcase, title: 'Try a Paper Trade',
         terminal: [
-            { text: 'marketmind trade buy AAPL 100', prefix: '$', color: 'text-gray-300' },
-            { text: 'paper trading account: $100,000.00', color: 'text-gray-500', dim: true },
-            { text: 'validating order...', color: 'text-gray-500', dim: true, think: 150 },
-            { text: '[OK] Order filled @ $182.50', color: 'text-emerald-400' },
-            { text: '[OK] 100 shares added to portfolio', color: 'text-emerald-400' },
-            { text: ' ', color: 'text-gray-400' },
-            { text: '┌─ PORTFOLIO UPDATE ──────┐', color: 'text-blue-400' },
-            { text: '│ Position: AAPL x100     │', color: 'text-gray-300' },
-            { text: '│ Avg Cost: $182.50       │', color: 'text-gray-300' },
-            { text: '│ Market Value: $18,252   │', color: 'text-gray-300' },
-            { text: '│ Day P&L: +$124.00 ▲     │', color: 'text-emerald-400' },
-            { text: '│ Total P&L: +$1,247.00 ▲ │', color: 'text-emerald-400' },
-            { text: '└─────────────────────────┘', color: 'text-blue-400' },
+            { text: 'Paper portfolio · example', color: 'text-blue-400' },
+            { text: 'Starting cash   $100,000.00', color: 'text-gray-300' },
+            { text: 'AAPL shares              10', color: 'text-gray-300' },
+            { text: 'Price               $269.43', color: 'text-gray-300' },
+            { text: 'Position          $2,694.30', color: 'text-gray-300' },
+            { text: 'Cash remaining   $97,305.70', color: 'text-emerald-400' },
         ],
-        body: 'Place paper trades to test your thesis. Track your portfolio P&L with professional performance analytics.'
+        body: 'Use the app’s paper portfolio to practice position sizing and see how much cash remains.',
     },
 ];
 
@@ -136,7 +111,7 @@ function StepTerminals() {
                                     )}
                                 </div>
                                 <div>
-                                    <span className="text-xs font-mono text-gray-500">step_{num}.sh</span>
+                                    <span className="text-xs font-mono text-gray-500">Step {num}</span>
                                     <h3 className="text-sm font-bold text-gray-900 dark:text-white">{title}</h3>
                                 </div>
                             </div>
@@ -169,12 +144,13 @@ function StepTerminals() {
                                         <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/90" />
                                     </div>
                                     <span className="text-[10px] text-gray-600 font-mono ml-2 truncate">
-                                        user@marketmind:~/{num === '1' ? 'search' : num === '2' ? 'predict' : 'trade'}
+                                        Simulated example
                                     </span>
                                 </div>
 
                                 {/* Terminal content */}
-                                <div className="p-4 h-40 overflow-hidden relative">
+                                <pre className="sr-only">{terminal.map(line => line.text).join('\n')}</pre>
+                                <div aria-hidden="true" className="p-4 h-48 overflow-hidden relative">
                                     {hasStarted && showTerminal ? (
                                         <TerminalTyper
                                             lines={terminal}

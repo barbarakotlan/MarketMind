@@ -5,7 +5,7 @@ describe('DashboardPreview', () => {
     test('renders the mock dashboard sections', () => {
         render(<DashboardPreview />);
         expect(screen.getByText('AAPL')).toBeInTheDocument();
-        expect(screen.getByText(/AI Forecast/)).toBeInTheDocument();
+        expect(screen.getByText(/Forecast · 7 sessions/)).toBeInTheDocument();
         expect(screen.getByText('Paper Portfolio')).toBeInTheDocument();
     });
 });

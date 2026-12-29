@@ -84,6 +84,21 @@ describe('ModelPerformancePage', () => {
         expect(apiRequest).toHaveBeenCalled();
         expect(await screen.findByText('Feature Spec')).toBeInTheDocument();
         expect(screen.getByText('prediction-stack-v2')).toBeInTheDocument();
+        expect(screen.getByText(/Ensemble now blends AutoARIMA, Linear Regression, Random Forest, Gradient Boosting, and XGBoost/)).toBeInTheDocument();
+    });
+
+    test('offers explainability for gradient boosting', async () => {
+        apiRequest.mockResolvedValue({
+            ...evaluationPayload,
+            models: { ...evaluationPayload.models, gradient_boosting: { ...evaluationPayload.models.auto_arima } },
+        });
+        render(<ModelPerformancePage />);
+
+        fireEvent.change(screen.getByPlaceholderText(/enter stock ticker/i), { target: { value: 'AAPL' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Evaluate' }));
+        fireEvent.click(await screen.findByRole('button', { name: /Gradient Boosting/i }));
+
+        expect(screen.getByText('Run deep evaluation to generate SHAP explainability for this model.')).toBeInTheDocument();
     });
 
     test('renders explainability for supported models and fallback for unsupported ones', async () => {
