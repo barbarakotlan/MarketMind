@@ -4,16 +4,21 @@ MarketMind is a market intelligence and paper-trading platform that combines liv
 
 ## Connect your agent
 
-Learn how a forecast is calculated, compare simulated stocks or test two
-simple strategies from the terminal. The [standalone CLI, MCP server and
-agent skill](./packages/agent/README.md) run without starting the app or
-configuring API keys. With Node.js 20+ and npm, try
+[Download the standalone agent kit](https://github.com/barbarakotlan/MarketMind/releases/download/agent-v0.1.0/MarketMind-Agent-v0.1.0.zip)
+and extract it. With Node.js 20+ you can explore six simulated stocks offline
+without installing packages, starting the app or supplying API keys.
+
+From the extracted folder, try a lesson, compare two forecasts and print the
+configuration for a local MCP assistant.
 
 ```sh
-(cd packages/agent && npm ci && npm run build)
-node packages/agent/dist/marketmind.cjs learn ensemble NVDA
-node packages/agent/dist/marketmind.cjs compare NVDA AMD
+node dist/marketmind.cjs learn ensemble NVDA
+node dist/marketmind.cjs compare NVDA AMD
+node dist/marketmind.cjs setup
 ```
+
+The [agent guide](./packages/agent/README.md) covers the CLI, MCP server,
+Learn and Research skill, optional API access and building from source.
 
 ## Overview
 
