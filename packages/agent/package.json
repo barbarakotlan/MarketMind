@@ -1,0 +1,27 @@
+{
+  "name": "@marketmind/agent",
+  "version": "0.1.0",
+  "description": "Learn and research with MarketMind from a terminal or local MCP host.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "marketmind": "dist/marketmind.cjs"
+  },
+  "files": [
+    "dist",
+    "skills"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "esbuild": "0.28.2",
+    "zod": "4.6.7"
+  }
+}
