@@ -46,6 +46,8 @@ Ask a question about a stock, test the forecast behind the answer, then try the 
 
 ## Connect your agent
 
+[Try a question in your browser](https://taz33m.github.io/MarketMind/#agent) with simulated data, or choose **Connect tools** for guided setup.
+
 Give your AI assistant MarketMind's forecasts and lessons through a local MCP server, or use the same tools from the command line. The kit covers six simulated stocks and works offline with Node.js 20 or later. It needs no account or API key.
 
 [**Download the agent kit**](https://github.com/barbarakotlan/MarketMind/releases/download/agent-v0.1.0/MarketMind-Agent-v0.1.0.zip), extract it, then run this from its folder:

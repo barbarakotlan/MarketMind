@@ -24,9 +24,9 @@ frontend/.env.*
 SECURITY_AUDIT.md
 security_audit*.md
 
-# --- Frontend (Node/React) ---
+# --- Node packages and frontend ---
 node_modules/
-frontend/node_modules/
+/packages/*/*.tgz
 /build
 /.pnp
 .pnp.js
@@ -43,7 +43,7 @@ backend/__pycache__/
 # Virtual Environments
 venv/
 backend/venv/
-backend/.venv/
+.venv/
 env/
 
 # Distribution / Installs

@@ -51,7 +51,7 @@ GitHub workflow:
 Shared command:
 
 ```bash
-PATH=/opt/homebrew/bin:$PATH bash frontend/run_frontend_checks.sh
+bash frontend/run_frontend_checks.sh
 ```
 
 What this gate covers:
@@ -66,6 +66,19 @@ Why it is a merge gate:
 
 - it is stable with a dummy Clerk publishable key
 - it catches rendering, API-shape, and bundling regressions before merge
+
+### API client and agent kit
+
+Run these checks from the repository root. Each package installs its own locked dependencies.
+
+```sh
+(cd packages/client && npm ci && npm run check)
+(cd packages/agent && npm ci && npm test)
+```
+
+- [Client checks](../../.github/workflows/client-checks.yml) audit dependencies, check generated types against the public OpenAPI schema, build the SDK and run its tests.
+- [Agent checks](../../.github/workflows/agent-checks.yml) audit dependencies, test the CLI and MCP server, install the packed kit offline and upload the standalone files. Client source changes also trigger these checks.
+- [Secret scanning](../../.github/workflows/secret-scan.yml) runs on pushes and pull requests.
 
 ## Release Gates
 

@@ -4,11 +4,24 @@ Typed JavaScript/TypeScript client for the MarketMind Public API v2.
 
 This package is a thin wrapper around the read-only developer API at `/api/public/v2`.
 
-## Install
+## Install from source
 
-```bash
-npm install @marketmind/client
+The client is a private package in this repository. Build it from the repository root with Node.js and npm.
+
+```sh
+cd packages/client
+npm ci
+npm run build
+npm pack
 ```
+
+From your consuming project, install the generated tarball using its actual path.
+
+```sh
+npm install /path/to/MarketMind/packages/client/marketmind-client-0.1.0.tgz
+```
+
+To try the offline examples without an API key, use the [agent kit](../agent/README.md).
 
 ## Usage
 
