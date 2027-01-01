@@ -7,6 +7,7 @@ import json
 import math
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from threading import RLock
@@ -21,6 +22,8 @@ SNAPSHOT_TTL_SECONDS = 60 * 60
 METADATA_TTL_SECONDS = 24 * 60 * 60
 LOCK_STALE_SECONDS = 10 * 60
 LOCK_WAIT_SECONDS = 15
+COLD_START_WAIT_SECONDS = 90
+DOWNLOAD_WORKERS = 4
 DOWNLOAD_CHUNK_SIZE = 40
 TRADING_LOOKBACK = 252
 CACHE_DIRNAME = "screener_cache"
@@ -121,7 +124,10 @@ def _age_seconds(iso_timestamp: Optional[str], *, now_dt: datetime) -> float:
 def _refresh_lock(*, base_dir: str):
     path = lock_path(base_dir=base_dir)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    start = time.time()
+    # A first scan must populate both metadata and prices. There is no
+    # previous snapshot for a second request to serve while it waits.
+    has_snapshot = os.path.exists(snapshot_path(base_dir=base_dir))
+    deadline = time.monotonic() + (LOCK_WAIT_SECONDS if has_snapshot else COLD_START_WAIT_SECONDS)
 
     while True:
         try:
@@ -140,7 +146,7 @@ def _refresh_lock(*, base_dir: str):
                 except FileNotFoundError:
                     continue
                 continue
-            if (time.time() - start) > LOCK_WAIT_SECONDS:
+            if time.monotonic() >= deadline:
                 raise ScreenerSnapshotError("Timed out waiting for the screener snapshot refresh lock.")
             time.sleep(0.1)
 
@@ -253,7 +259,7 @@ def _fetch_histories(*, tickers: List[str], yf_module=yf, logger=logging.getLogg
                 auto_adjust=True,
                 progress=False,
                 group_by="ticker",
-                threads=False,
+                threads=DOWNLOAD_WORKERS,
             )
         except Exception as exc:
             logger.warning("Screener history download failed for chunk %s: %s", ",".join(chunk), exc)
@@ -265,9 +271,7 @@ def _fetch_histories(*, tickers: List[str], yf_module=yf, logger=logging.getLogg
 
 
 def _fetch_metadata(*, universe: List[Dict[str, object]], yf_module=yf, logger=logging.getLogger("marketmind_api")) -> Dict[str, Dict[str, Any]]:
-    metadata: Dict[str, Dict[str, Any]] = {}
-
-    for record in universe:
+    def fetch_one(record):
         ticker = str(record["symbol"])
         fallback_name = str(record.get("name") or ticker)
         fallback_sector = str(record.get("sector") or "Unknown")
@@ -277,7 +281,7 @@ def _fetch_metadata(*, universe: List[Dict[str, object]], yf_module=yf, logger=l
             logger.warning("Screener metadata lookup failed for %s: %s", ticker, exc)
             info = {}
 
-        metadata[ticker] = {
+        return ticker, {
             "name": info.get("longName") or info.get("shortName") or fallback_name,
             "sector": info.get("sector") or fallback_sector,
             "market_cap": _coerce_int(info.get("marketCap")),
@@ -288,7 +292,8 @@ def _fetch_metadata(*, universe: List[Dict[str, object]], yf_module=yf, logger=l
             "exchange": info.get("exchange") or "XNYS",
         }
 
-    return metadata
+    with ThreadPoolExecutor(max_workers=DOWNLOAD_WORKERS) as pool:
+        return dict(pool.map(fetch_one, universe))
 
 
 def _load_existing_metadata(*, base_dir: str) -> Dict[str, Dict[str, Any]]:
@@ -520,6 +525,8 @@ def load_snapshot_frame(*, base_dir: str) -> pl.DataFrame:
 
 
 def available_sectors(*, base_dir: str) -> List[str]:
+    if not os.path.exists(snapshot_path(base_dir=base_dir)):
+        return sorted({str(record["sector"]) for record in screener_universe_service.load_universe()})
     frame = load_snapshot_frame(base_dir=base_dir)
     return sorted(
         sector

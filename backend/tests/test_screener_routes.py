@@ -118,6 +118,14 @@ class ScreenerRouteTests(unittest.TestCase):
         self.assertIn("meta", payload)
         self.assertGreater(len(payload["gainers"]), 0)
 
+    def test_cold_presets_use_bundled_sectors_without_market_data(self):
+        response = self.client.get("/screener/presets")
+
+        self.assertEqual(response.status_code, 200)
+        backend_api.yf.Ticker.assert_not_called()
+        backend_api.yf.download.assert_not_called()
+        self.assertIn("Consumer Discretionary", response.get_json()["sectors"])
+
     def test_screener_presets_returns_catalog_and_sector_filters(self):
         response = self.client.get("/screener/presets")
 

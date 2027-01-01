@@ -2,7 +2,9 @@ import os
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+from unittest.mock import Mock, patch
 
 import pandas as pd
 
@@ -80,6 +82,43 @@ class ScreenerSnapshotServiceTests(unittest.TestCase):
         first_row = frame.sort("symbol").row(0, named=True)
         self.assertIsNotNone(first_row["price"])
         self.assertIsNotNone(first_row["market_cap"])
+
+    def test_bundled_berkshire_share_class_uses_provider_symbol(self):
+        symbols = {row["symbol"] for row in screener_universe_service.load_universe()}
+        self.assertIn("BRK-B", symbols)
+        self.assertNotIn("BRK.B", symbols)
+
+    def test_concurrent_cold_scans_share_one_slow_refresh(self):
+        downloading = Event()
+        release = Event()
+
+        def download(tickers, **kwargs):
+            downloading.set()
+            self.assertTrue(release.wait(5))
+            return _build_download_payload(tickers)
+
+        provider = Mock(download=Mock(side_effect=download), Ticker=_FakeTicker)
+
+        def scan():
+            return screener_snapshot_service.ensure_snapshot(base_dir=self.base_dir, yf_module=provider)
+
+        universe = screener_universe_service.load_universe()[:2]
+        # Simulate a first build that takes longer than the normal refresh wait.
+        with (
+            patch.object(screener_universe_service, "load_universe", return_value=universe),
+            patch.object(screener_snapshot_service, "LOCK_WAIT_SECONDS", 0),
+            ThreadPoolExecutor(max_workers=2) as pool,
+        ):
+            first = pool.submit(scan)
+            try:
+                self.assertTrue(downloading.wait(5))
+                second = pool.submit(scan)
+                with self.assertRaises(TimeoutError):
+                    second.result(timeout=0.2)
+            finally:
+                release.set()
+            self.assertEqual(first.result(timeout=5), second.result(timeout=5))
+        provider.download.assert_called_once()
 
     def test_serves_last_good_snapshot_when_refresh_fails(self):
         fake_logger = type("Logger", (), {"warning": lambda *args, **kwargs: None})()

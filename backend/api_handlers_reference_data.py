@@ -490,11 +490,6 @@ def get_screener_presets_handler(
     screener_query_service_module,
 ):
     try:
-        screener_query_service_module.screener_snapshot_service.ensure_snapshot(
-            base_dir=base_dir,
-            yf_module=yf_module,
-            logger=logger,
-        )
         sectors = screener_query_service_module.screener_snapshot_service.available_sectors(base_dir=base_dir)
         return jsonify_fn(screener_query_service_module.list_presets(sectors=sectors))
     except screener_query_service_module.screener_snapshot_service.ScreenerSnapshotError as exc:
