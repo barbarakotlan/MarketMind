@@ -21,6 +21,7 @@ Shared command:
 
 ```bash
 PYTHON_BIN=backend/.venv/bin/python bash backend/run_deterministic_backend_checks.sh
+backend/.venv/bin/python docs/benchmarks/verify.py
 ```
 
 What this gate covers:
@@ -80,7 +81,7 @@ Run these checks from the repository root. Each package installs its own locked 
 ```
 
 - [Client checks](../../.github/workflows/client-checks.yml) audit dependencies, check generated types against the public OpenAPI schema, build the SDK and run its tests.
-- [Agent checks](../../.github/workflows/agent-checks.yml) audit dependencies, test the CLI and MCP server, install the packed kit offline and upload the standalone files. Client source changes also trigger these checks.
+- [Agent checks](../../.github/workflows/agent-checks.yml) audit dependencies, test the CLI and MCP server, install the packed kit offline, repeat tests against the extracted ZIP and upload the agent and skill archives. Client source changes also trigger these checks.
 - [Secret scanning](../../.github/workflows/secret-scan.yml) runs on pushes and pull requests.
 
 ## Release Gates

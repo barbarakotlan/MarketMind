@@ -1,11 +1,18 @@
 # MarketMind Production Roadmap
 
-Last reviewed: July 2026
+## Shipped in v1.0.0
 
-This roadmap describes the code that is in the repository now and the work that
-still separates it from a dependable public launch. Historical implementation
-plans have been removed so this document can be used as an operational decision
-record.
+This release includes the self-hosted app, a [read-only browser demo](https://taz33m.github.io/MarketMind/) and an [offline agent kit](../../packages/agent/README.md). A managed multi-user service remains a separate deployment project.
+
+| Area | Available now |
+| --- | --- |
+| Learn | Simulated examples for six symbols, worked lessons and assistant handoff |
+| Research | Stock search, fundamentals, filings, news, configurable AI chat and memos |
+| Forecast | Seven-session forecasts, one-session rolling tests, historical benchmarks and optional SHAP explanations |
+| Practice | Paper portfolios, trades, alerts and portfolio optimization |
+| Connect | Five read-only tools shared by the CLI and local MCP server, an agent skill and a typed API client |
+
+[The historical comparison](../benchmarks/README.md) includes losses to a simple last-close forecast. Expand the evaluation to more symbols, market conditions and forecast horizons before drawing broader conclusions.
 
 ## Current Architecture
 
@@ -57,11 +64,12 @@ record.
 
 ### Quality Gates
 
-- Backend CI runs Ruff, a grade-F complexity guard, branch coverage with a 60%
+- Backend CI runs Ruff, a maximum cyclomatic complexity of 40, branch coverage with a 60%
   floor, deterministic integration tests, Postgres migrations, dependency
-  auditing, and a production image smoke test.
+  auditing, independent historical score verification and offline fits in the production image.
 - Frontend CI runs ESLint, unit/component tests, coverage floors, a Vite
-  production build, dependency auditing, and Playwright browser journeys.
+  production build, dependency auditing and desktop and mobile Playwright journeys.
+- Agent CI checks offline archive installation, MCP calls and agreement with CLI output. Client CI builds and tests the typed API wrapper.
 - The deterministic month-style harness snapshots and restores user state while
   exercising research, alerts, paper trading, and prediction markets.
 
@@ -109,8 +117,7 @@ cross-user isolation in the deployed environment.
 
 1. Display source timestamps, provider status, and stale-data warnings wherever
    users make decisions from market data.
-2. Make model confidence, evaluation windows, and prediction limitations
-   visible and consistent across research and portfolio workflows.
+2. Extend the forecast page’s agreement and evaluation disclosures to every downstream research and portfolio view.
 3. Add an auditable record for generated investment memos, evidence snapshots,
    assumptions, and model versions.
 4. Complete accessibility and responsive browser testing across every core
@@ -155,7 +162,7 @@ Enable `PUBLIC_API_ENABLED`, `PUBLIC_API_DOCS_ENABLED`, and
 `PUBLIC_API_CACHE_URL` only after public API keys, Redis, quotas, logs, and abuse
 response are operational.
 
-## Release Criteria
+## Hosted production release criteria
 
 A production release is ready only when:
 

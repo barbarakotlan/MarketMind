@@ -4,12 +4,11 @@
 
 # MarketMind
 
-**Know what would change your mind.**
+**Learn how markets work. Put forecasts to the test.**
 
-An open source workspace for market research, forecasting and paper trading.<br>
-Ask a question about a stock, test the forecast behind the answer, then try the idea without risking money.
+An open-source workspace for market research, forecasting and paper trading.
 
-[**Watch the film**](https://youtu.be/0USu8dRtBpk) &nbsp;·&nbsp; [**Try the live demo**](https://taz33m.github.io/MarketMind/) &nbsp;·&nbsp; [**Connect your agent**](#connect-your-agent) &nbsp;·&nbsp; [**Run it locally**](#run-it-locally)
+[**Watch the 60-second film**](https://youtu.be/0USu8dRtBpk) &nbsp;·&nbsp; [**Try the demo**](https://taz33m.github.io/MarketMind/) &nbsp;·&nbsp; [**Connect your agent**](https://taz33m.github.io/MarketMind/#agent) &nbsp;·&nbsp; [**Get the release**](https://github.com/barbarakotlan/MarketMind/releases/latest)
 
 [![Backend checks](https://github.com/barbarakotlan/MarketMind/actions/workflows/backend-deterministic-checks.yml/badge.svg?branch=main)](https://github.com/barbarakotlan/MarketMind/actions/workflows/backend-deterministic-checks.yml)
 [![Frontend checks](https://github.com/barbarakotlan/MarketMind/actions/workflows/frontend-checks.yml/badge.svg?branch=main)](https://github.com/barbarakotlan/MarketMind/actions/workflows/frontend-checks.yml)
@@ -20,6 +19,14 @@ Ask a question about a stock, test the forecast behind the answer, then try the 
 <sub>Select the preview to watch the 60-second film. Prices, headlines and AI text in it are simulated.</sub>
 
 </div>
+
+## Try it in a minute
+
+1. [Open the forecast](https://taz33m.github.io/MarketMind/#forecasts) and choose a model. Compare its seven-session path with the ensemble. The demo uses simulated data and needs no sign-in.
+2. [Work through the calculation](https://taz33m.github.io/MarketMind/#agent). If one model has a 30% weight and its estimate rises by $10, how far should the ensemble move? Check your answer in the lesson or take the question to your assistant.
+3. [Test the real models against a simple baseline](./docs/benchmarks/README.md). Across 300 historical one-session forecasts, repeating the last close had **1.25%** average absolute percentage error. The ensemble had **1.49%**. The data, predictions and scoring code are included.
+
+[Run the full app locally](#run-it-locally) to use live market data or [download the offline tools](#connect-your-agent) to keep learning without a server.
 
 ## What you can do
 
@@ -50,15 +57,16 @@ Ask a question about a stock, test the forecast behind the answer, then try the 
 
 Give your AI assistant MarketMind's forecasts and lessons through a local MCP server, or use the same tools from the command line. The kit covers six simulated stocks and works offline with Node.js 20 or later. It needs no account or API key.
 
-[**Download the agent kit**](https://github.com/barbarakotlan/MarketMind/releases/download/agent-v0.1.0/MarketMind-Agent-v0.1.0.zip), extract it, then run this from its folder:
+Download **MarketMind-Agent-v1.0.0.zip** from the [release assets](https://github.com/barbarakotlan/MarketMind/releases/latest). Extract it and open a terminal in the folder containing `dist`.
 
 ```sh
+node dist/marketmind.cjs --version
 node dist/marketmind.cjs compare NVDA AMD
 node dist/marketmind.cjs learn ensemble NVDA
 node dist/marketmind.cjs setup    # prints the MCP configuration for your assistant
 ```
 
-The [agent guide](./packages/agent/README.md) covers assistant setup, every tool, and optional access to a live MarketMind server.
+The same executable runs the CLI and the local MCP server. The skill is in `skills/marketmind`. The [agent guide](./packages/agent/README.md) covers assistant setup, every tool, and optional access to a live MarketMind server.
 
 ## How it works
 
@@ -136,7 +144,7 @@ npm ci
 npm start
 ```
 
-Open `http://localhost:3000`. The API runs on `http://localhost:5001`.
+Open [the app](http://localhost:3000) and choose **Predictions**. Try AAPL when market data is available. The [readiness check](http://localhost:5001/readyz) should report `ready`. AI chat and saved memos require additional configuration.
 
 <details>
 <summary><b>API keys and configuration</b></summary>
@@ -168,6 +176,7 @@ After creating the backend virtual environment, run these checks from the reposi
 ```sh
 backend/.venv/bin/pip install -r backend/requirements-dev.txt
 PYTHON_BIN=backend/.venv/bin/python bash backend/run_deterministic_backend_checks.sh
+backend/.venv/bin/python docs/benchmarks/verify.py
 (cd frontend && npm ci && npx playwright install chromium)
 bash frontend/run_frontend_checks.sh
 (cd frontend && npm run test:e2e)
@@ -197,7 +206,7 @@ To learn the codebase, follow one feature from its page component through `api.j
 
 ## Documentation
 
-[API reference](./docs/backend/API_DOCUMENTATION.md) · [Model data](./docs/backend/DATA_SPECS.md) · [Agent guide](./packages/agent/README.md) · [Quality gates](./docs/operations/QUALITY_GATES.md) · [Deployment](./docs/operations/PRODUCTION_DEPLOYMENT_CHECKLIST.md) · [Roadmap](./docs/product/PRODUCTION_ROADMAP.md) · [All docs](./docs/README.md)
+[Historical results](./docs/benchmarks/README.md) · [API reference](./docs/backend/API_DOCUMENTATION.md) · [Model data](./docs/backend/DATA_SPECS.md) · [Agent guide](./packages/agent/README.md) · [Quality gates](./docs/operations/QUALITY_GATES.md) · [Deployment](./docs/operations/PRODUCTION_DEPLOYMENT_CHECKLIST.md) · [Roadmap](./docs/product/PRODUCTION_ROADMAP.md) · [All docs](./docs/README.md)
 
 ## About
 

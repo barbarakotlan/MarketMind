@@ -1,6 +1,9 @@
 # Documentation
 
-MarketMind keeps its active project docs in a few focused groups:
+Start with the [browser demo](https://taz33m.github.io/MarketMind/), [offline agent guide](../packages/agent/README.md) or [full app setup](../README.md#run-it-locally).
+
+- [Historical benchmark](benchmarks/README.md)
+  Reproduce all 300 one-session forecasts and compare the ensemble with simple baselines.
 
 - `operations/`
   Release gates, smoke tests, monthly simulation, and deployment checklists.
