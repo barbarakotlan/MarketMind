@@ -134,7 +134,7 @@ test('local sign-in, navigation, stock search, and paper buy journey', async ({ 
 
 test('mobile forecasts recover from empty data and show the matching backtest settings', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await mockBackend(page);
+  const calls = await mockBackend(page);
   await page.route('**/predict/ensemble/AAPL', route => route.fulfill({ json: { predictions: [] } }), { times: 1 });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -170,11 +170,13 @@ test('mobile forecasts recover from empty data and show the matching backtest se
   await page.getByRole('button', { name: 'Expand sidebar' }).click();
   await page.getByRole('navigation').getByRole('button', { name: 'Evaluate', exact: true }).click();
   await expect(page).toHaveURL(/\/performance$/);
+  await expect(main.getByRole('heading', { name: 'Model Performance Evaluation' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
   await main.getByLabel('Stock ticker').fill('AAPL');
   await main.getByRole('button', { name: 'Evaluate', exact: true }).click();
   await expect(main.getByText(/refit every 10 sessions/)).toBeVisible();
   await expect(main.locator('canvas')).toBeVisible();
   await checkWidth();
+  expect(calls.some(call => call.pathname === '/marketmind-ai/chats')).toBe(false);
   expect(errors).toEqual([]);
 });

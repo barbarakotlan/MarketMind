@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { UserButton } from '../auth';
+import { UserButton, useAuth } from '../auth';
 import { useDarkMode } from '../context/DarkModeContext';
 import { useNavigation } from '../context/NavigationContext';
 import { API_ENDPOINTS, apiRequest } from '../config/api';
@@ -65,6 +65,9 @@ const NAV_GROUPS = [
 
 const Sidebar = ({ isCollapsed, onToggleCollapse }) => {
     const { activePage, setActivePage } = useNavigation();
+    const { mode } = useAuth();
+    // The default local setup has no database for saved chats.
+    const loadHistory = mode !== 'local' || activePage === 'marketmindAI';
     const { isDarkMode, toggleDarkMode } = useDarkMode();
     const [newAlertCount, setNewAlertCount] = useState(0);
     const [recentAiChats, setRecentAiChats] = useState([]);
@@ -93,7 +96,10 @@ const Sidebar = ({ isCollapsed, onToggleCollapse }) => {
     }, []);
 
     useEffect(() => {
-        loadRecentAiChats();
+        if (loadHistory) loadRecentAiChats();
+    }, [loadHistory]);
+
+    useEffect(() => {
         const handleHistoryUpdated = () => loadRecentAiChats();
         const handleActiveChatChanged = (event) => {
             setActiveAiChatId(event?.detail?.chatId || null);

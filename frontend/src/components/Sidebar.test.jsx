@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import Sidebar from './Sidebar';
+import { useAuth } from '../auth';
 import NavigationContext from '../context/NavigationContext';
 import { API_ENDPOINTS, apiRequest } from '../config/api';
 
@@ -11,6 +12,7 @@ const renderSidebar = (activePage = 'dashboard') =>
     );
 
 vi.mock('../auth', () => ({
+    useAuth: vi.fn(),
     UserButton: () => <div>User Button</div>,
 }));
 
@@ -34,6 +36,7 @@ vi.mock('../config/api', () => ({
 
 describe('Sidebar alert badge polling', () => {
     beforeEach(() => {
+        useAuth.mockReturnValue({ mode: 'clerk' });
         API_ENDPOINTS.NOTIFICATIONS_TRIGGERED.mockImplementation((all = false) =>
             all ? '/notifications/triggered?all=true' : '/notifications/triggered'
         );
@@ -55,6 +58,19 @@ describe('Sidebar alert badge polling', () => {
         });
         expect(apiRequest).toHaveBeenCalledWith('/notifications/triggered?all=true');
         expect(apiRequest).toHaveBeenCalledWith('/marketmind-ai/chats');
+    });
+
+    test('local forecasts do not depend on SQL chat history, which loads on entering AI', async () => {
+        useAuth.mockReturnValue({ mode: 'local' });
+        const { rerender } = renderSidebar('predictions');
+        expect(apiRequest).toHaveBeenCalledWith('/notifications/triggered?all=true');
+        expect(apiRequest).not.toHaveBeenCalledWith('/marketmind-ai/chats');
+        rerender(
+            <NavigationContext.Provider value={{ activePage: 'marketmindAI', setActivePage: vi.fn() }}>
+                <Sidebar isCollapsed={false} onToggleCollapse={vi.fn()} />
+            </NavigationContext.Provider>
+        );
+        await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/marketmind-ai/chats'));
     });
 
     test('renders the workflow-first navigation groups', async () => {
