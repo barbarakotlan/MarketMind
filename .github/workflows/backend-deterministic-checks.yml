@@ -5,12 +5,14 @@ on:
     paths:
       - ".github/workflows/backend-deterministic-checks.yml"
       - "backend/**"
+      - "docs/benchmarks/**"
       - "pyproject.toml"
       - "docs/operations/MONTHLY_USER_JOURNEY_SIMULATION.md"
   pull_request:
     paths:
       - ".github/workflows/backend-deterministic-checks.yml"
       - "backend/**"
+      - "docs/benchmarks/**"
       - "pyproject.toml"
       - "docs/operations/MONTHLY_USER_JOURNEY_SIMULATION.md"
 
@@ -62,6 +64,9 @@ jobs:
           MARKETMIND_TEST_POSTGRES_URL: postgresql+psycopg://marketmind_ci:marketmind_ci@localhost:5432/marketmind_ci
         run: |
           bash backend/run_deterministic_backend_checks.sh
+
+      - name: Independently verify all published historical scores and baseline dates
+        run: python docs/benchmarks/verify.py
 
       - name: Build production image
         run: docker build --tag marketmind-backend:ci --file backend/Dockerfile backend
