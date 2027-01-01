@@ -242,7 +242,7 @@ def select_option_contract(stock, signal, stock_price):
 
         reasoning = signal['reason']
         if iv > 0:
-            reasoning += f" Market implies a $\pm${round(expected_move, 2)} move by expiration."
+            reasoning += f" Market implies a ±{round(expected_move, 2)} move by expiration."
 
         return {
             "ticker": stock.info.get('symbol'),

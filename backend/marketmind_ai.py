@@ -710,7 +710,7 @@ def _fallback_market_bullets(
         bullets.append("Prediction snapshot: no model forecast is attached to this chat right now.")
         return bullets
     confidence = prediction.get("confidence")
-    confidence_clause = f" with **{confidence}%** confidence" if confidence is not None else ""
+    confidence_clause = f" with a next-session model agreement score of **{confidence}/100**" if confidence is not None else ""
     bullets.append(
         f"Prediction snapshot: **${prediction.get('recentPredicted')}** predicted versus **${prediction.get('recentClose')}** recent close{confidence_clause}."
     )

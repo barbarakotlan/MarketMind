@@ -9,7 +9,8 @@ import requests
 import logging
 
 import sentiment_service
-from prediction_service import confidence_from_model_breakdown
+from exchange_session_service import ExchangeSessionError
+from prediction_service import PREDICTION_HORIZON, confidence_from_model_breakdown, valid_ensemble, valid_forecast
 from http_policy import DEFAULT_HTTP_TIMEOUT, ensure_success
 
 
@@ -426,7 +427,7 @@ def predict_stock_handler(
         elif model == "XGBoost":
             preds = xgboost_predict_fn(df, days_ahead=7)
         elif model == "GradientBoosting":
-            preds = gradient_boosting_predict_fn(df, days_ahead=7)  
+            preds = gradient_boosting_predict_fn(df, days_ahead=7)
         elif model == "LightGBM":
             preds = lightgbm_predict_fn(df, days_ahead=7)
         elif model == "CatBoost":
@@ -451,9 +452,11 @@ def predict_stock_handler(
 
         recent_close = float(df["Close"].iloc[-1])
         recent_date = df.index[-1]
-        future_dates = future_prediction_dates_fn(df, len(preds))
-        if not future_dates:
-            future_dates = [recent_date + pd_module.Timedelta(days=i + 1) for i in range(len(preds))]
+        if not valid_forecast(preds, PREDICTION_HORIZON):
+            return jsonify_fn({"error": "A complete forecast is unavailable."}), 503
+        future_dates = future_prediction_dates_fn(df, PREDICTION_HORIZON)
+        if future_dates is None or len(future_dates) != PREDICTION_HORIZON:
+            return jsonify_fn({"error": "Trading session dates are unavailable."}), 503
 
         response = {
             "symbol": info.get("symbol", sanitized_ticker.upper()),
@@ -467,6 +470,8 @@ def predict_stock_handler(
             ],
         }
         return jsonify_fn(response)
+    except ExchangeSessionError:
+        return jsonify_fn({"error": "Trading session dates are unavailable."}), 503
     except Exception as exc:
         log_api_error_fn(logger, f"/predict/{ticker}", exc, ticker)
         return jsonify_fn({"error": f"Prediction failed: {str(exc)}"}), 500
@@ -497,9 +502,11 @@ def predict_ensemble_handler(
         recent_close = signal_parts["recent_close"]
 
         recent_date = df.index[-1]
-        future_dates = future_prediction_dates_fn(df, len(ensemble_preds))
-        if not future_dates:
-            future_dates = [recent_date + pd_module.Timedelta(days=i + 1) for i in range(len(ensemble_preds))]
+        if not valid_ensemble(ensemble_preds, individual_preds, PREDICTION_HORIZON):
+            return jsonify_fn({"error": "A complete forecast is unavailable."}), 503
+        future_dates = future_prediction_dates_fn(df, PREDICTION_HORIZON)
+        if future_dates is None or len(future_dates) != PREDICTION_HORIZON:
+            return jsonify_fn({"error": "Trading session dates are unavailable."}), 503
 
         confidence = confidence_from_model_breakdown(individual_preds, recent_close)
 
@@ -522,6 +529,8 @@ def predict_ensemble_handler(
             "confidence": confidence,
         }
         return jsonify_fn(response)
+    except ExchangeSessionError:
+        return jsonify_fn({"error": "Trading session dates are unavailable."}), 503
     except Exception as exc:
         logger.error(f"Error in ensemble prediction for {ticker}: {exc}")
         return jsonify_fn({"error": f"Ensemble prediction failed: {str(exc)}"}), 500
@@ -537,12 +546,18 @@ def evaluate_models_handler(
 ):
     try:
         sanitized_ticker = ticker.split(":")[0]
-        test_days = int(request_obj.args.get("test_days", 60))
         fast_mode_raw = str(request_obj.args.get("fast_mode", "true")).strip().lower()
         fast_mode = fast_mode_raw in {"1", "true", "yes", "on"}
         default_retrain = 10 if fast_mode else 5
-        retrain_frequency = int(request_obj.args.get("retrain_frequency", default_retrain))
-        max_train_rows = request_obj.args.get("max_train_rows", default=450 if fast_mode else None, type=int)
+        try:
+            test_days = int(request_obj.args.get("test_days", 60))
+            retrain_frequency = int(request_obj.args.get("retrain_frequency", default_retrain))
+            rows = request_obj.args.get("max_train_rows", 450 if fast_mode else None)
+            max_train_rows = int(rows) if rows is not None else None
+        except (ValueError, TypeError):
+            return jsonify_fn({"error": "Evaluation window sizes must be integers."}), 400
+        if test_days < 5 or retrain_frequency < 1 or (max_train_rows is not None and max_train_rows <= 20):
+            return jsonify_fn({"error": "Use at least 5 test sessions, 1 session per refit and 21 training rows."}), 400
         include_explanations_raw = request_obj.args.get("include_explanations")
         include_explanations = None
         if include_explanations_raw is not None:

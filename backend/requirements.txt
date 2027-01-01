@@ -92,8 +92,7 @@ yarl==1.25.1
 yfinance==0.2.66
 zipp==3.23.0
 
-# Optional: prediction-markets provider SDK. Guarded by try/except in
-# prediction_markets_fetcher.py; unavailable in CI (filtered out there).
+# Prediction markets provider SDK, also installed in CI.
 dr-manhattan==0.0.1
 
 # Production WSGI server. Kept in the same graph CI and hosts install.
@@ -102,5 +101,5 @@ gunicorn==26.0.0
 # Optional: OpenBB integration (financials/filings/screener/macro). NOT installed
 # by default — it pulls a very large, version-conflicting dependency tree. Install
 # separately (`pip install openbb`) to enable; code degrades gracefully when absent
-# via OPENBB_AVAILABLE. CI filters any `openbb[...]` line out.
+# via OPENBB_AVAILABLE.
 # openbb

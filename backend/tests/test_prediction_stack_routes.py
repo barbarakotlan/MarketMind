@@ -83,6 +83,29 @@ class PredictionStackRouteTests(unittest.TestCase):
         self.assertIn("confidence", payload)
         self.assertEqual(payload["predictions"][-1]["date"], "2026-04-13")
 
+    def test_predictions_never_invent_or_truncate_trading_sessions(self):
+        for count in (0, 6):
+            backend_api.prediction_service.get_future_prediction_dates = lambda df, horizon: self.future_dates[:count]
+            for route in ("/predict/LinReg/AAPL", "/predict/ensemble/AAPL"):
+                response = self.client.get(route, headers=self.headers)
+                self.assertEqual(response.status_code, 503)
+                self.assertNotIn("predictions", response.get_json())
+            self.assertEqual(backend_api._chart_prediction_points("AAPL"), [])
+
+    def test_incomplete_or_invalid_model_outputs_are_unavailable(self):
+        for bad in (np.ones(6), np.full(7, np.nan), np.full(7, np.inf), np.zeros(7)):
+            backend_api.linear_regression_predict = lambda *args, **kwargs: bad
+            backend_api.ensemble_predict = lambda *args, **kwargs: (np.ones(7), {"a": np.ones(7), "b": bad})
+            for route in ("/predict/LinReg/AAPL", "/predict/ensemble/AAPL"):
+                self.assertEqual(self.client.get(route, headers=self.headers).status_code, 503)
+        backend_api.ensemble_predict = lambda *args, **kwargs: (np.ones(7), {"a": np.ones(7)})
+        self.assertEqual(self.client.get("/predict/ensemble/AAPL", headers=self.headers).status_code, 503)
+
+    def test_invalid_windows_fail_before_training(self):
+        backend_api.rolling_window_backtest = lambda *args, **kwargs: self.fail("unexpected training")
+        for query in ("test_days=no", "test_days=4", "retrain_frequency=0", "max_train_rows=20", "max_train_rows=no"):
+            self.assertEqual(self.client.get("/evaluate/AAPL?" + query, headers=self.headers).status_code, 400)
+
     def test_evaluate_route_forwards_include_explanations(self):
         captured = {}
 

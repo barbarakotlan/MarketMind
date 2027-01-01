@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import math
+import logging
 import time
 from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Optional, Tuple
 
@@ -33,7 +34,7 @@ from sklearn.metrics import (
 # annotations` (annotations are never evaluated at runtime).
 
 import exchange_session_service
-from data_fetcher import fetch_from_yfinance, get_stock_data_with_fallback, prepare_data_for_ml
+from data_fetcher import prepare_data_for_ml
 
 try:
     import xgboost as xgb
@@ -139,7 +140,8 @@ def _standardize_ohlcv(df: Optional[pd.DataFrame]) -> pd.DataFrame:
         standardized["Volume"] = 1.0
     standardized = standardized[["Open", "High", "Low", "Close", "Volume"]].copy()
     standardized.index = pd.to_datetime(standardized.index)
-    standardized = standardized.sort_index()
+    # Repeated provider rows are revisions of one daily observation.
+    standardized = standardized.loc[~standardized.index.duplicated(keep="last")].sort_index()
     for column in standardized.columns:
         standardized[column] = pd.to_numeric(standardized[column], errors="coerce")
     # The fallback providers also come through here. Never roll the forecast
@@ -148,9 +150,9 @@ def _standardize_ohlcv(df: Optional[pd.DataFrame]) -> pd.DataFrame:
     if not valid.fillna(False).iloc[-1]:
         return standardized.iloc[0:0]
     standardized = standardized.loc[valid].copy()
-    standardized["Open"] = standardized["Open"].ffill().bfill().fillna(standardized["Close"])
-    standardized["High"] = standardized["High"].ffill().bfill().fillna(standardized["Close"])
-    standardized["Low"] = standardized["Low"].ffill().bfill().fillna(standardized["Close"])
+    standardized["Open"] = standardized["Open"].ffill().fillna(standardized["Close"])
+    standardized["High"] = standardized["High"].ffill().fillna(standardized["Close"])
+    standardized["Low"] = standardized["Low"].ffill().fillna(standardized["Close"])
     standardized["Volume"] = standardized["Volume"].ffill().fillna(1.0)
     standardized = standardized.dropna(subset=["Close"])
     return standardized
@@ -163,11 +165,7 @@ def _load_canonical_ohlcv(ticker: str) -> pd.DataFrame:
     if cached is not None:
         return cached
 
-    df = prepare_data_for_ml(normalized_ticker, min_days=280)
-    if df is None or df.empty:
-        df = get_stock_data_with_fallback(normalized_ticker, min_days=120)
-    if df is None or df.empty:
-        df = fetch_from_yfinance(normalized_ticker, period="2y")
+    df = prepare_data_for_ml(normalized_ticker)
     standardized = _standardize_ohlcv(df)
     return _cache_set(cache_key, standardized)
 
@@ -177,18 +175,25 @@ def create_dataset(ticker: str, period: str = "1y") -> pd.DataFrame:
     if ohlcv.empty:
         return pd.DataFrame(columns=["Close"])
     session_count = PERIOD_SESSION_COUNTS.get(str(period or "1y").lower(), len(ohlcv))
-    close_df = ohlcv.tail(session_count)[["Close"]].copy()
-    close_df.attrs["canonical_ohlcv"] = ohlcv.copy()
+    window = ohlcv.tail(session_count)
+    close_df = window[["Close"]].copy()
+    close_df.attrs["canonical_ohlcv"] = window.copy()
     close_df.attrs["ticker"] = _normalize_ticker(ticker)
     close_df.attrs["market"] = "US"
     return close_df
 
 
 def _coerce_ohlcv_from_input(df: pd.DataFrame) -> pd.DataFrame:
-    if isinstance(df, pd.DataFrame) and isinstance(df.attrs.get("canonical_ohlcv"), pd.DataFrame):
-        return _standardize_ohlcv(df.attrs["canonical_ohlcv"])
-    standardized = _standardize_ohlcv(df)
-    return standardized
+    # Pandas preserves attrs across slices. Only supplement the caller's rows
+    # with missing fields, never restore omitted dates or overwrite edited bars.
+    if isinstance(df, pd.DataFrame) and not df.empty and "Close" in df:
+        history = df.attrs.get("canonical_ohlcv")
+        if isinstance(history, pd.DataFrame):
+            missing = history.columns.difference(df.columns)
+            df = df.copy()
+            df.attrs.clear()
+            df[missing] = history.reindex(df.index)[missing]
+    return _standardize_ohlcv(df)
 
 
 def _volume_ratios(ohlcv: pd.DataFrame) -> pd.DataFrame:
@@ -225,11 +230,14 @@ def _history_key(ohlcv: pd.DataFrame) -> bytes:
 
 
 def _future_session_dates(last_date: pd.Timestamp, horizon: int) -> List[pd.Timestamp]:
-    return exchange_session_service.get_next_session_dates(
+    dates = exchange_session_service.get_next_session_dates(
         "US",
         after_date=last_date,
         count=horizon,
     )
+    if len(dates) != horizon:
+        raise exchange_session_service.ExchangeSessionError("Incomplete forecast calendar.")
+    return dates
 
 
 def _build_future_exogenous(
@@ -283,7 +291,7 @@ def _build_ml_models() -> Dict[str, Any]:
             min_samples_split=4,
             min_samples_leaf=2,
             random_state=42,
-            n_jobs=-1,
+            n_jobs=1,
         ),
         "gradient_boosting": GradientBoostingRegressor(
             n_estimators=200,
@@ -347,7 +355,8 @@ def _forecast_ml_models(
     horizon: int = PREDICTION_HORIZON,
     ticker: str = "AAPL",
 ) -> Dict[str, Any]:
-    requested = tuple(name for name in (model_names or ML_MODELS) if name in _build_ml_models())
+    available = _build_ml_models()
+    requested = tuple(name for name in (model_names or ML_MODELS) if name in available)
     cache_key = ("ml_forecast", _normalize_ticker(ticker), tuple(sorted(requested)), _history_key(ohlcv), horizon)
     cached = _cache_get(cache_key)
     if cached is not None:
@@ -356,11 +365,10 @@ def _forecast_ml_models(
     long_df = _build_long_frame(ohlcv, ticker)
     future_dates = _future_session_dates(ohlcv.index[-1], horizon)
     future_x = _build_future_exogenous(long_df, future_dates, ohlcv)
-    models = {name: estimator for name, estimator in _build_ml_models().items() if name in requested}
+    models = {name: estimator for name, estimator in available.items() if name in requested}
     fcst = _build_mlforecast(models)
     fcst.fit(long_df.reset_index(drop=True), static_features=[])
     predictions = fcst.predict(h=horizon, X_df=future_x)
-    processed_X, processed_y = fcst.preprocess(long_df.reset_index(drop=True), static_features=[], return_X_y=True)
     result = {
         "predictions": {
             model_name: predictions[model_name].to_numpy(dtype=float)
@@ -368,9 +376,6 @@ def _forecast_ml_models(
             if model_name in predictions.columns
         },
         "future_dates": future_dates,
-        "feature_frame": processed_X.reset_index(drop=True),
-        "target": np.asarray(processed_y, dtype=float),
-        "models": fcst.models_,
     }
     return _cache_set(cache_key, result)
 
@@ -417,6 +422,18 @@ def _default_live_weight_windows(series_length: int) -> int:
     return max(3, min(8, max(1, series_length // 30)))
 
 
+def _validation_weights(errors: Dict[str, float]) -> Dict[str, float]:
+    valid = {name: err for name, err in errors.items() if math.isfinite(err) and err >= 0}
+    if not valid:
+        raise ValueError("No valid validation errors were produced.")
+    # Normalize by the smallest error to avoid overflowing its reciprocal.
+    # At zero, the inverse-error limit shares all mass among exact fits.
+    best = min(valid.values())
+    relative = {name: best / err if err else 1.0 for name, err in valid.items()}
+    total = sum(relative.values())
+    return {name: value / total for name, value in relative.items()}
+
+
 def _ensemble_weights_from_recent_cv(ohlcv: pd.DataFrame, ticker: str) -> Dict[str, float]:
     cache_key = ("ensemble_weights", _normalize_ticker(ticker), _history_key(ohlcv))
     cached = _cache_get(cache_key)
@@ -457,14 +474,11 @@ def _ensemble_weights_from_recent_cv(ohlcv: pd.DataFrame, ticker: str) -> Dict[s
         if "auto_arima" in sf_cv.columns:
             errors["auto_arima"] = float(mean_absolute_error(sf_cv["y"], sf_cv["auto_arima"]))
 
-        valid = {name: err for name, err in errors.items() if math.isfinite(err) and err > 0}
-        if not valid:
-            raise ValueError("No valid validation errors were produced.")
-
-        inverse = {name: 1.0 / err for name, err in valid.items()}
-        total = sum(inverse.values())
-        weights = {name: value / total for name, value in inverse.items()}
-    except Exception:
+        weights = _validation_weights(errors)
+    except Exception as exc:
+        logging.getLogger(__name__).warning(
+            "Validation unavailable for %s (%s), using equal weights", ticker, type(exc).__name__,
+        )
         available = ["auto_arima", *_build_ml_models()]
         weights = {name: 1.0 / len(available) for name in available}
 
@@ -487,13 +501,27 @@ def _predict_production_components(
     return ensemble, predictions, ml_result["future_dates"], weights
 
 
+def valid_forecast(values, horizon: int) -> bool:
+    """Only publish a full, finite series of closing prices."""
+    if values is None:
+        return False
+    prices = np.asarray(values, dtype=float)
+    return prices.shape == (horizon,) and bool(np.all(np.isfinite(prices) & (prices > 0)))
+
+
+def valid_ensemble(values, breakdown, horizon: int) -> bool:
+    return (
+        valid_forecast(values, horizon)
+        and len(breakdown) >= 2
+        and all(valid_forecast(series, horizon) for series in breakdown.values())
+    )
+
+
 def confidence_from_model_breakdown(model_predictions: Dict[str, np.ndarray], recent_close: float) -> float:
     """Heuristic agreement score based on relative next-session dispersion."""
     first_day = [float(preds[0]) for preds in model_predictions.values() if preds is not None and len(preds)]
-    if not math.isfinite(recent_close) or recent_close <= 0 or not all(map(math.isfinite, first_day)):
-        return 55.0
-    if len(first_day) <= 1:
-        return 85.0
+    if len(first_day) < 2 or not math.isfinite(recent_close) or recent_close <= 0 or not all(map(math.isfinite, first_day)):
+        raise ValueError("Agreement requires a valid close and at least two forecasts.")
     mean_prediction = sum(first_day) / len(first_day)
     dispersion = sum(abs(pred - mean_prediction) for pred in first_day) / len(first_day)
     confidence = 95.0 - ((dispersion / recent_close) * 100)
@@ -690,20 +718,21 @@ def calculate_trading_returns(
 
 def get_prediction_snapshot(ticker: str) -> Optional[Dict[str, Any]]:
     normalized_ticker = _normalize_ticker(ticker)
-    cache_key = ("prediction_snapshot", normalized_ticker)
-    cached = _cache_get(cache_key)
-    if cached is not None:
-        return cached
-
     ohlcv = _load_canonical_ohlcv(normalized_ticker)
     if ohlcv.empty or len(ohlcv) < MIN_PRODUCTION_HISTORY_ROWS:
         return None
+    cache_key = ("prediction_snapshot", normalized_ticker, _history_key(ohlcv))
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached
     ensemble_preds, model_breakdown, future_dates, _weights = _predict_production_components(
         ohlcv,
         horizon=PREDICTION_PREVIEW_HORIZON,
         ticker=normalized_ticker,
     )
-    if ensemble_preds is None or len(ensemble_preds) == 0:
+    if not valid_ensemble(ensemble_preds, model_breakdown, PREDICTION_PREVIEW_HORIZON):
+        return None
+    if future_dates is None or len(future_dates) != PREDICTION_PREVIEW_HORIZON:
         return None
     recent_close = float(ohlcv["Close"].iloc[-1])
     snapshot = {
@@ -782,6 +811,7 @@ def _summarize_shap_explainability(
             ],
         }
     except Exception:
+        logging.getLogger(__name__).warning("SHAP unavailable for %s", model_name, exc_info=True)
         return None
 
 
@@ -800,12 +830,11 @@ def _merge_cv_frames(
     stat_cv: pd.DataFrame,
     ml_cv: pd.DataFrame,
 ) -> pd.DataFrame:
-    merged = stat_cv[["unique_id", "ds", "cutoff", "y"]].copy()
-    for frame in (stat_cv, ml_cv):
-        for column in frame.columns:
-            if column in {"unique_id", "ds", "cutoff", "y"}:
-                continue
-            merged[column] = frame[column]
+    # Align by forecast origin and target, independent of library row order.
+    keys = ["unique_id", "ds", "cutoff"]
+    merged = stat_cv.merge(ml_cv, on=keys, how="outer", validate="one_to_one", suffixes=("", "_ml"))
+    if not np.allclose(merged["y"], merged.pop("y_ml"), rtol=1e-6, atol=0):
+        raise ValueError("Validation windows disagree on sessions or observed closes.")
     return merged.sort_values("ds").reset_index(drop=True)
 
 
@@ -883,9 +912,15 @@ def rolling_window_backtest(
     if include_explanations is None:
         include_explanations = not fast_mode
 
+    ohlcv = _load_canonical_ohlcv(normalized_ticker)
+    if ohlcv.empty or len(ohlcv) < MIN_PRODUCTION_HISTORY_ROWS:
+        return None
+    if len(ohlcv) <= max(test_days + 30, 60):
+        return None
     cache_key = (
         "rolling_backtest",
         normalized_ticker,
+        _history_key(ohlcv),
         int(test_days),
         int(retrain_frequency),
         bool(fast_mode),
@@ -895,10 +930,6 @@ def rolling_window_backtest(
     cached = _cache_get(cache_key)
     if cached is not None:
         return cached
-
-    ohlcv = _load_canonical_ohlcv(normalized_ticker)
-    if ohlcv.empty or len(ohlcv) < 120:
-        return None
 
     explanation_context = {} if include_explanations else None
     merged_cv = _prepare_cv_frames(
@@ -967,8 +998,9 @@ def rolling_window_backtest(
     results["returns"] = calculate_trading_returns(
         model_predictions["ensemble"], actuals, prior_close=prior_close,
     )
+    # Rank before rounding for presentation. Sub-cent differences can break ties.
     results["best_model"] = min(
-        results["models"].items(),
-        key=lambda item: item[1]["metrics"]["mape"],
-    )[0]
+        results["models"],
+        key=lambda name: mean_absolute_percentage_error(actuals, model_predictions[name]),
+    )
     return _cache_set(cache_key, results)

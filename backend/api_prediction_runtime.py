@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-import pandas as pd
 import numpy as np
 
 import prediction_service
+from exchange_session_service import ExchangeSessionError
 
 
 def to_bool(value):
@@ -25,7 +25,8 @@ def live_ensemble_signal_components(
     ensemble_predict_fn,
     np_module=np,
 ):
-    df = create_dataset_fn(sanitized_ticker, period="1y")
+    # The ensemble and the short preview use the same available history.
+    df = create_dataset_fn(sanitized_ticker, period="max")
     if df.empty or len(df) < 30:
         return None
 
@@ -57,9 +58,11 @@ def chart_prediction_points(
     sanitized_ticker,
     *,
     live_ensemble_signal_components_fn,
-    pd_module=pd,
 ):
-    signal_parts = live_ensemble_signal_components_fn(sanitized_ticker)
+    try:
+        signal_parts = live_ensemble_signal_components_fn(sanitized_ticker)
+    except ExchangeSessionError:
+        return []
     if signal_parts is None:
         return []
 
@@ -67,10 +70,12 @@ def chart_prediction_points(
     if ensemble_preds is None or len(ensemble_preds) == 0:
         return []
 
-    future_dates = prediction_service.get_future_prediction_dates(signal_parts["df"], len(ensemble_preds))
-    if not future_dates:
-        recent_date = signal_parts["df"].index[-1]
-        future_dates = [recent_date + pd_module.Timedelta(days=i + 1) for i in range(len(ensemble_preds))]
+    try:
+        future_dates = prediction_service.get_future_prediction_dates(signal_parts["df"], len(ensemble_preds))
+    except ExchangeSessionError:
+        return []
+    if future_dates is None or not prediction_service.valid_forecast(ensemble_preds, len(future_dates)):
+        return []
     return [
         {
             "date": date.strftime("%Y-%m-%d 00:00:00"),

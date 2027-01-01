@@ -237,7 +237,7 @@ def _build_prediction_views(
             warnings.append(f"{ticker}: prediction snapshot was incomplete and was skipped.")
             continue
         if confidence < MIN_PREDICTION_CONFIDENCE:
-            warnings.append(f"{ticker}: prediction confidence was below the view threshold and was skipped.")
+            warnings.append(f"{ticker}: model agreement was below the view threshold and was skipped.")
             continue
         # recentPredicted is the next session, regardless of the preview length.
         projected_return = (recent_predicted - recent_close) / recent_close

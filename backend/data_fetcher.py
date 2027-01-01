@@ -1,6 +1,6 @@
-"""
-Data fetcher with Alpha Vantage (primary) and yfinance (fallback)
-"""
+"""Fetch daily history once per provider, preferring adjusted yfinance prices."""
+import logging
+
 import pandas as pd
 import requests
 import yfinance as yf
@@ -9,36 +9,13 @@ from config import ALPHA_VANTAGE_API_KEY
 from http_policy import timeout
 
 
-def fetch_stock_data(ticker, source='alpha_vantage', outputsize='full'):
-    """
-    Fetch historical stock data from Alpha Vantage or yfinance
-    
-    Args:
-        ticker: Stock symbol
-        source: 'alpha_vantage' or 'yfinance'
-        outputsize: 'compact' (100 days) or 'full' (20+ years)
-    
-    Returns:
-        DataFrame with columns: Date (index), Open, High, Low, Close, Volume
-    """
-    if source == 'alpha_vantage':
-        return fetch_from_alpha_vantage(ticker, outputsize)
-    else:
-        return fetch_from_yfinance(ticker)
+logger = logging.getLogger(__name__)
 
 
 def fetch_from_alpha_vantage(ticker, outputsize='full'):
-    """
-    Fetch from Alpha Vantage TIME_SERIES_DAILY (free tier)
-    
-    Benefits:
-    - Up to 20+ years of data
-    - More reliable than yfinance
-    - 5 calls per minute limit (free tier)
-    
-    Note: Using TIME_SERIES_DAILY (free) instead of DAILY_ADJUSTED (premium)
-    For adjusted prices, we fall back to yfinance which auto-adjusts
-    """
+    """TIME_SERIES_DAILY returns unadjusted closes."""
+    if not ALPHA_VANTAGE_API_KEY:
+        return None
     try:
         url = 'https://www.alphavantage.co/query'
         params = {
@@ -48,46 +25,34 @@ def fetch_from_alpha_vantage(ticker, outputsize='full'):
             'outputsize': outputsize,
             'datatype': 'json'
         }
-        
-        print(f"Fetching {ticker} from Alpha Vantage...")
+
         response = requests.get(url, params=params, timeout=timeout(30))
         response.raise_for_status()
         data = response.json()
-        
-        # Debug: print response keys
-        print(f"Response keys: {list(data.keys())}")
-        
-        # Check for errors
-        if 'Error Message' in data:
-            print(f"Alpha Vantage error: {data['Error Message']}")
+
+        if 'Error Message' in data or 'Note' in data:
+            logger.warning("Alpha Vantage could not provide historical prices for %s", ticker)
             return None
-        
-        if 'Note' in data:
-            print(f"Alpha Vantage rate limit: {data['Note']}")
-            return None
-        
+
         # Check for both possible key names
         time_series_key = None
         if 'Time Series (Daily)' in data:
             time_series_key = 'Time Series (Daily)'
         elif 'Time Series (Daily) Adjusted' in data:
             time_series_key = 'Time Series (Daily) Adjusted'
-        
+
         if time_series_key is None:
-            print(f"No time series data found for {ticker}")
-            print(f"Available keys: {list(data.keys())}")
             return None
-        
+
         # Parse the time series data
         time_series = data[time_series_key]
-        
+
         # Convert to DataFrame
         df = pd.DataFrame.from_dict(time_series, orient='index')
         df.index = pd.to_datetime(df.index)
         df = df.sort_index()
-        
+
         # Rename columns (Alpha Vantage uses numeric keys)
-        # TIME_SERIES_DAILY format (free tier, no adjusted close)
         df = df.rename(columns={
             '1. open': 'Open',
             '2. high': 'High',
@@ -95,136 +60,71 @@ def fetch_from_alpha_vantage(ticker, outputsize='full'):
             '4. close': 'Close',
             '5. volume': 'Volume'
         })
-        
+
         # Convert to numeric
         for col in df.columns:
             df[col] = pd.to_numeric(df[col], errors='coerce')
-        
-        print(f"✓ Fetched {len(df)} days from Alpha Vantage (unadjusted)")
+
         return df[['Open', 'High', 'Low', 'Close', 'Volume']]
-    
-    except Exception as e:
-        print(f"Alpha Vantage fetch error: {e}")
+
+    except Exception as exc:
+        logger.warning("Alpha Vantage request failed for %s (%s)", ticker, type(exc).__name__)
         return None
 
 
 def fetch_from_yfinance(ticker, period='2y'):
-    """
-    Fallback to yfinance
-    """
+    """Get adjusted daily bars with a single-level column index."""
     try:
-        print(f"Fetching {ticker} from yfinance...")
         df = yf.download(ticker, period=period, auto_adjust=True, progress=False)
-        
+
         if df.empty:
             return None
-        
+
         # Standardize column names
         if isinstance(df.columns, pd.MultiIndex):
             df.columns = [col[0] for col in df.columns]
-        
+
         df = df[['Open', 'High', 'Low', 'Close', 'Volume']]
-        print(f"✓ Fetched {len(df)} days from yfinance")
         return df
-    
-    except Exception as e:
-        print(f"yfinance fetch error: {e}")
+
+    except Exception as exc:
+        logger.warning("yfinance request failed for %s (%s)", ticker, type(exc).__name__)
         return None
 
 
-def get_stock_data_with_fallback(ticker, min_days=300):
-    """
-    Smart data fetcher with fallback
-    
-    Strategy:
-    1. Try yfinance first (auto-adjusted, good for ML)
-    2. If insufficient data, try Alpha Vantage for more history
-    
-    Returns:
-        DataFrame or None
-    """
-    # Try yfinance first (auto-adjusted prices, 2 years)
-    df = fetch_from_yfinance(ticker, period='2y')
-    
-    if df is not None and len(df) >= min_days:
-        print("✓ Using yfinance data (adjusted prices)")
-        return df
-    
-    # Fallback to Alpha Vantage for more history
-    print("Trying Alpha Vantage for more historical data...")
-    df = fetch_from_alpha_vantage(ticker, outputsize='full')
-    
-    if df is not None and len(df) >= min_days:
-        print("⚠️  Using Alpha Vantage data (unadjusted - may affect accuracy)")
-        return df
-    
-    return None
+def get_stock_data_with_fallback(ticker, min_days=280):
+    """Prefer longer histories, retaining short adjusted data for standalone models."""
+    adjusted = fetch_from_yfinance(ticker, period="2y")
+    if adjusted is not None and len(adjusted) >= min_days:
+        return adjusted
+
+    unadjusted = fetch_from_alpha_vantage(ticker, outputsize="full")
+    for threshold in (min_days, 120):
+        if adjusted is not None and len(adjusted) >= threshold:
+            return adjusted
+        if unadjusted is not None and len(unadjusted) >= threshold:
+            logger.info("Using unadjusted Alpha Vantage prices for %s", ticker)
+            return unadjusted
+    return adjusted
 
 
 def validate_and_clean_data(df):
     """Keep genuine moves on the session timeline. Flag outliers for diagnostics."""
     if df is None or df.empty:
         return None
-    df = df.sort_index().copy()
+    df = df.loc[~df.index.duplicated(keep="last")].sort_index().copy()
     close = pd.to_numeric(df["Close"], errors="coerce")
     valid = close.gt(0) & close.lt(float("inf"))
     if not valid.fillna(False).iloc[-1]:
         return None
     df["Close"] = close
     df = df.loc[valid].ffill()
-    if len(df) < 300:
-        return None
     rolling = df["Close"].rolling(window=20, min_periods=2)
     flagged = (df["Close"] - rolling.mean()).abs() > 3 * rolling.std()
     df.attrs["outlier_sessions"] = df.index[flagged].tolist()
     return df
 
 
-def prepare_data_for_ml(ticker, min_days=300):
-    """
-    Complete pipeline: fetch, validate, clean
-    
-    Returns:
-        Clean DataFrame ready for feature engineering
-    """
-    # Fetch with fallback
-    df = get_stock_data_with_fallback(ticker, min_days)
-    
-    if df is None:
-        print(f"Failed to fetch data for {ticker}")
-        return None
-    
-    # Validate and clean
-    df_clean = validate_and_clean_data(df)
-    
-    if df_clean is None:
-        print(f"Data validation failed for {ticker}")
-        return None
-    
-    print(f"✓ {ticker} data ready: {len(df_clean)} days")
-    return df_clean
-
-
-if __name__ == "__main__":
-    # Test the data fetcher
-    ticker = "AAPL"
-    print(f"\n=== Testing data fetcher for {ticker} ===\n")
-    
-    # Test Alpha Vantage
-    df_av = fetch_from_alpha_vantage(ticker, outputsize='compact')
-    if df_av is not None:
-        print(f"Alpha Vantage: {len(df_av)} days")
-        print(df_av.tail())
-    
-    # Test yfinance
-    df_yf = fetch_from_yfinance(ticker)
-    if df_yf is not None:
-        print(f"\nyfinance: {len(df_yf)} days")
-        print(df_yf.tail())
-    
-    # Test full pipeline
-    print("\n=== Full pipeline test ===")
-    df_final = prepare_data_for_ml(ticker)
-    if df_final is not None:
-        print(f"\nFinal data shape: {df_final.shape}")
-        print(df_final.describe())
+def prepare_data_for_ml(ticker):
+    """Clean the selected history. Model-specific minimums are applied at fit time."""
+    return validate_and_clean_data(get_stock_data_with_fallback(ticker))
