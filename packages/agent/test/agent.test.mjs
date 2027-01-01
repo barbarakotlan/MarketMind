@@ -8,7 +8,7 @@ import { resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
-const file = resolve("dist/marketmind.cjs");
+const file = resolve(process.env.MARKETMIND_TEST_EXECUTABLE || "dist/marketmind.cjs");
 const execute = promisify(execFile);
 const cli = (args, env = {}) =>
   execute(process.execPath, [file, ...args], {

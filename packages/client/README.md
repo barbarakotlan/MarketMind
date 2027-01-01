@@ -18,7 +18,7 @@ npm pack
 From your consuming project, install the generated tarball using its actual path.
 
 ```sh
-npm install /path/to/MarketMind/packages/client/marketmind-client-0.1.0.tgz
+npm install /path/to/MarketMind/packages/client/marketmind-client-1.0.0.tgz
 ```
 
 To try the offline examples without an API key, use the [agent kit](../agent/README.md).

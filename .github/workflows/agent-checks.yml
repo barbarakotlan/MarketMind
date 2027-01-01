@@ -26,6 +26,13 @@ jobs:
       - run: npm ci
       - run: npm audit --audit-level=moderate
       - run: npm test
+      - name: Verify the downloadable kit in isolation
+        run: |
+          python3 package_release.py "$RUNNER_TEMP/archives"
+          unzip -q "$RUNNER_TEMP"/archives/MarketMind-Agent-*.zip -d "$RUNNER_TEMP/MarketMind Kit"
+          unzip -q "$RUNNER_TEMP"/archives/MarketMind-Skill-*.zip -d "$RUNNER_TEMP/skills"
+          cmp "$RUNNER_TEMP/skills/marketmind/SKILL.md" "$RUNNER_TEMP/MarketMind Kit/skills/marketmind/SKILL.md"
+          MARKETMIND_TEST_EXECUTABLE="$RUNNER_TEMP/MarketMind Kit/dist/marketmind.cjs" node --test test/*.test.mjs
       - name: Smoke test the offline install
         run: |
           npm pack
@@ -38,6 +45,4 @@ jobs:
           name: MarketMind-Agent
           if-no-files-found: error
           path: |
-            packages/agent/dist
-            packages/agent/skills
-            packages/agent/README.md
+            ${{ runner.temp }}/archives/*.zip

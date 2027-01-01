@@ -7,13 +7,16 @@ itself is optional and may have its own service requirements.
 
 ## Start with the standalone kit
 
-Extract the ZIP to a permanent folder, open a terminal there and run
+Download **MarketMind-Agent-v1.0.0.zip** from the [release assets](https://github.com/barbarakotlan/MarketMind/releases/latest). It contains the CLI, local MCP server and skill. Extract it into a permanent folder, open a terminal in the folder containing `dist` and run
 
 ```sh
+node dist/marketmind.cjs --version
 node dist/marketmind.cjs learn ensemble NVDA
 node dist/marketmind.cjs compare NVDA AMD
 node dist/marketmind.cjs evaluate NVDA
 ```
+
+The version should read `1.0.0`. In the lesson, a $10 increase in the XGBoost estimate moves the weighted price by $3 because its weight is 30%. [Try the same lesson in your browser](https://taz33m.github.io/MarketMind/#agent).
 
 **Try this first.** In the NVDA backtest, which strategy misses the closing
 price by fewer dollars on average? Does it also call the direction more often?
@@ -30,11 +33,13 @@ npm test
 ```
 
 To install the short `marketmind` command, run `npm pack` in the source package
-and then `npm install -g ./marketmind-agent-0.1.0.tgz`. The packed executable
+and then `npm install -g ./marketmind-agent-1.0.0.tgz`. The packed executable
 includes the API client, MCP server and simulated data. The kit works without
 global installation.
 
 ## Connect a local assistant
+
+For Codex or Claude Code, use **Connect tools** in the [browser demo](https://taz33m.github.io/MarketMind/#agent) to copy a guided setup request or a manual command. To configure another local assistant, follow these steps.
 
 1. Run `node dist/marketmind.cjs setup`. It prints a configuration with the absolute paths on your computer and changes no settings.
 2. Merge the `marketmind` entry into your host's existing `mcpServers` map. For hosts with different config formats, copy the command and argument list into their local **stdio** server settings. Restart the connection. The host starts the server itself. Running `mcp` manually waits for protocol input.
@@ -71,7 +76,7 @@ The rolling exercise uses the final 20 sessions. For each one it predicts
 the next close from the previous five closes' mean, or by adding the prior
 five-session average daily dollar change to the last close. It rounds each
 estimate to cents and scores the absolute miss and direction relative to
-the previous close. The demo does **not** backtest the dashboard ensemble.
+the previous close. For the actual backend ensemble, see the [historical comparison](https://github.com/barbarakotlan/MarketMind/tree/main/docs/benchmarks) on a separate five-stock dataset.
 
 ## Optional connected research
 

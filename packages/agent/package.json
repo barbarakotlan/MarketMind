@@ -1,6 +1,6 @@
 {
   "name": "@marketmind/agent",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Learn and research with MarketMind from a terminal or local MCP host.",
   "type": "module",
   "license": "MIT",
