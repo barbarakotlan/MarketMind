@@ -58,7 +58,7 @@
     }
 
     .ui-page {
-        @apply mx-auto w-full max-w-7xl px-6 py-8 lg:px-8;
+        @apply mx-auto w-full max-w-7xl px-3 py-8 sm:px-6 lg:px-8;
     }
 
     .ui-page-header {

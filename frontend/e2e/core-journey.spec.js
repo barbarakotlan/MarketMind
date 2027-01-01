@@ -71,11 +71,17 @@ async function mockBackend(page) {
     if (url.pathname === '/chart/AAPL') return fulfill(chartData);
     if (url.pathname === '/predict/ensemble/AAPL') {
       return fulfill({
-        predictions: [
-          { date: '2026-07-03', predictedClose: 205 },
-          { date: '2026-07-06', predictedClose: 206 },
-          { date: '2026-07-07', predictedClose: 207 },
-        ],
+        symbol: 'AAPL',
+        companyName: 'Apple Inc.',
+        recentDate: '2026-07-02',
+        recentClose: 204,
+        recentPredicted: 205,
+        predictions: ['06', '07', '08', '09', '10', '13', '14'].map((day, i) => ({
+          date: `2026-07-${day}`, predictedClose: 205 + i,
+        })),
+        modelBreakdown: { linear_regression: [204, 205, 206, 207, 208, 209, 210], auto_arima: [206, 207, 208, 209, 210, 211, 212] },
+        modelsUsed: ['linear_regression', 'auto_arima'],
+        confidence: 94.5,
       });
     }
     if (url.pathname === '/news') return fulfill([]);
@@ -124,4 +130,51 @@ test('local sign-in, navigation, stock search, and paper buy journey', async ({ 
     pathname: '/paper/buy',
     postData: { ticker: 'AAPL', shares: 1 },
   }));
+});
+
+test('mobile forecasts recover from empty data and show the matching backtest settings', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await mockBackend(page);
+  await page.route('**/predict/ensemble/AAPL', route => route.fulfill({ json: { predictions: [] } }), { times: 1 });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const main = page.getByRole('main');
+  const checkWidth = async () => {
+    const width = await main.evaluate(node => ({ available: node.clientWidth, content: node.scrollWidth }));
+    expect(width.available).toBeGreaterThanOrEqual(300);
+    expect(width.content).toBeLessThanOrEqual(width.available);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  };
+  await page.goto('/predictions');
+  await main.getByLabel('Stock ticker').fill('AAPL');
+  await main.getByRole('button', { name: 'Predict', exact: true }).click();
+  await expect(main.getByRole('alert')).toContainText('unavailable');
+  await main.getByRole('button', { name: 'Predict', exact: true }).click();
+  await expect(main.locator('canvas')).toBeVisible();
+  await expect(main.getByText('94.5/100')).toBeVisible();
+  await expect(main.getByText('2026-07-14')).toBeVisible();
+  await checkWidth();
+
+  await page.route('**/evaluate/AAPL?*', route => route.fulfill({ json: {
+    ticker: 'AAPL',
+    dates: ['2026-07-01', '2026-07-02', '2026-07-06', '2026-07-07', '2026-07-08'],
+    actuals: [201, 204, 205, 206, 207],
+    test_period: { days: 5, start_date: '2026-07-01', end_date: '2026-07-08' },
+    best_model: 'ensemble',
+    evaluationOptions: { retrainFrequency: 10, includeExplanations: false },
+    models: { ensemble: {
+      predictions: [201, 204, 205, 206, 207],
+      metrics: { mae: 0, rmse: 0, mape: 0, r_squared: 1, directional_accuracy: 100 },
+    } },
+  } }));
+  await page.getByRole('button', { name: 'Expand sidebar' }).click();
+  await page.getByRole('navigation').getByRole('button', { name: 'Evaluate', exact: true }).click();
+  await expect(page).toHaveURL(/\/performance$/);
+  await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
+  await main.getByLabel('Stock ticker').fill('AAPL');
+  await main.getByRole('button', { name: 'Evaluate', exact: true }).click();
+  await expect(main.getByText(/refit every 10 sessions/)).toBeVisible();
+  await expect(main.locator('canvas')).toBeVisible();
+  await checkWidth();
+  expect(errors).toEqual([]);
 });

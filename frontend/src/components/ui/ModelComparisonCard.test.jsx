@@ -16,10 +16,22 @@ describe('ModelComparisonCard', () => {
             />
         );
 
+        expect(screen.getByText('88.4/100')).toBeInTheDocument();
+        expect(screen.getByText(/Models can agree and still be wrong/)).toBeInTheDocument();
         expect(screen.getByText('AutoARIMA')).toBeInTheDocument();
         expect(screen.getByText('Linear Regression')).toBeInTheDocument();
         expect(screen.getByText('Random Forest')).toBeInTheDocument();
         expect(screen.getByText(/statistical and ML models/i)).toBeInTheDocument();
         expect(screen.getAllByText('7 trading-session forecast')).toHaveLength(3);
+    });
+
+    test('does not show an agreement score or bad prices for missing components', () => {
+        render(<ModelComparisonCard
+            modelBreakdown={{ auto_arima: [101], xgboost: [], random_forest: [NaN] }}
+            modelsUsed={['auto_arima', 'linear_regression', 'xgboost', 'random_forest']}
+            confidence={90}
+        />);
+        expect(screen.getByText('AutoARIMA')).toBeInTheDocument();
+        expect(screen.queryByText(/NaN|90\/100|Linear Regression|Random Forest|XGBoost/)).toBeNull();
     });
 });

@@ -2,13 +2,12 @@ import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { SignedIn, SignedOut, useAuth } from './auth';
 import { NavigationProvider, PAGE_PATHS } from './context/NavigationContext';
-import LandingPage from './components/LandingPage';
 import AuthPage from './components/AuthPage';
 import AuthFetchBridge from './components/AuthFetchBridge';
 import Sidebar from './components/Sidebar';
 import RouteErrorBoundary from './components/RouteErrorBoundary';
 
-
+const LandingPage = lazy(() => import('./components/LandingPage'));
 const DashboardPage = lazy(() => import('./components/DashboardPage'));
 const SearchPage = lazy(() => import('./components/SearchPage'));
 const GettingStartedPage = lazy(() => import('./components/GettingStartedPage'));
@@ -82,7 +81,14 @@ function AppRoutes() {
 
 function AppShell() {
     const location = useLocation();
-    const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(() => window.matchMedia?.('(max-width: 639px)').matches ?? false);
+
+    useEffect(() => {
+        const narrow = window.matchMedia?.('(max-width: 639px)');
+        const handleChange = event => setSidebarCollapsed(event.matches);
+        narrow?.addEventListener?.('change', handleChange);
+        return () => narrow?.removeEventListener?.('change', handleChange);
+    }, []);
 
     return (
         <div className="app-shell flex h-screen overflow-hidden">
@@ -90,7 +96,7 @@ function AppShell() {
                 isCollapsed={sidebarCollapsed}
                 onToggleCollapse={() => setSidebarCollapsed((previous) => !previous)}
             />
-            <main className={`app-shell-main flex-1 overflow-y-auto transition-all duration-300 ${sidebarCollapsed ? 'ml-16' : 'ml-56'}`}>
+            <main className={`app-shell-main min-w-0 flex-1 overflow-y-auto transition-all duration-300 ${sidebarCollapsed ? 'ml-16' : 'ml-16 sm:ml-56'}`}>
                 <RouteErrorBoundary key={location.pathname}>
                     <Suspense fallback={<RouteLoading />}>
                         <AppRoutes />
@@ -128,7 +134,13 @@ function App() {
     };
 
     if (showLanding && !(isLoaded && isSignedIn)) {
-        return <LandingPage onEnterApp={handleEnterApp} />;
+        return (
+            <RouteErrorBoundary>
+                <Suspense fallback={<RouteLoading />}>
+                    <LandingPage onEnterApp={handleEnterApp} />
+                </Suspense>
+            </RouteErrorBoundary>
+        );
     }
 
     return (

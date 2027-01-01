@@ -173,7 +173,7 @@ const ActualVsPredictedChart = ({ evaluationData, selectedModel = 'ensemble' }) 
     return (
         <div className="ui-panel p-6 transition-colors duration-200">
             <div style={{ height: '450px' }}>
-                <Line data={data} options={options} />
+                <Line data={data} options={options} role="img" aria-label={`Actual and predicted closes for ${evaluationData.ticker} using ${selectedModel.replace(/_/g, ' ')}`} />
             </div>
             
             {/* Metrics Summary */}
@@ -199,7 +199,7 @@ const ActualVsPredictedChart = ({ evaluationData, selectedModel = 'ensemble' }) 
                     </div>
                     <div>
                         <p className="text-xs text-mm-text-tertiary mb-1">R²</p>
-                        <p className="text-lg font-bold text-mm-positive">
+                        <p className={`text-lg font-bold ${modelData.metrics.r_squared < 0 ? 'text-mm-negative' : 'text-mm-positive'}`}>
                             {modelData.metrics.r_squared}
                         </p>
                     </div>

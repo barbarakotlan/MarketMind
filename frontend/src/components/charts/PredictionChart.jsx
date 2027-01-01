@@ -94,7 +94,7 @@ const PredictionChart = ({ predictionData }) => {
             },
             title: {
                 display: true,
-                text: `${predictionData.symbol} - 7 Day Price Forecast`,
+                text: `${predictionData.symbol} · 7-session forecast`,
                 font: {
                     size: 18,
                     weight: 'bold'
@@ -171,24 +171,24 @@ const PredictionChart = ({ predictionData }) => {
     return (
         <div className="ui-panel mt-8 animate-fade-in p-6">
             <div style={{ height: '400px' }}>
-                <Line data={data} options={options} />
+                <Line data={data} options={options} role="img" aria-label="Closing price and seven forecast sessions. Prices are listed in Forecast Review." />
             </div>
             <div className="mt-4 pt-4 border-t border-mm-border">
-                <div className="flex items-center justify-between text-sm">
-                    <div className="flex items-center space-x-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-4">
                         <div className="flex items-center">
                             <div className="w-3 h-3 rounded-full bg-green-500 mr-2"></div>
-                            <span className="text-mm-text-secondary">Current: ${predictionData.recentClose}</span>
+                            <span className="text-mm-text-secondary">Latest close ${predictionData.recentClose}</span>
                         </div>
                         <div className="flex items-center">
                             <div className="w-3 h-3 rounded-full bg-mm-accent-primary mr-2"></div>
                             <span className="text-mm-text-secondary">
-                                7-Day Target: ${predictedPrices[predictedPrices.length - 1].toFixed(2)}
+                                Session 7 forecast ${predictedPrices[predictedPrices.length - 1].toFixed(2)}
                             </span>
                         </div>
                     </div>
                     <div className="text-mm-text-tertiary">
-                        Change: {((predictedPrices[predictedPrices.length - 1] - predictionData.recentClose) / predictionData.recentClose * 100).toFixed(2)}%
+                        Projected change {((predictedPrices[predictedPrices.length - 1] - predictionData.recentClose) / predictionData.recentClose * 100).toFixed(2)}%
                     </div>
                 </div>
             </div>

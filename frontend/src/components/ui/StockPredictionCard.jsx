@@ -17,14 +17,14 @@ const StockPredictionCard = ({ data }) => {
     return (
         <div className="ui-panel mt-8 animate-fade-in p-6">
             <p className="ui-section-label mb-3">Forecast Review</p>
-            <div className="flex justify-between items-start">
+            <div className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-start">
                 <div>
-                    <h2 className="text-2xl font-semibold text-mm-text-primary">
+                    <h2 className="break-words text-2xl font-semibold text-mm-text-primary">
                         {data.companyName} ({data.symbol})
                     </h2>
                 </div>
-                <div className="text-right">
-                    <div className={`flex items-center justify-end text-lg font-semibold ${changeColor}`}>
+                <div className="sm:text-right">
+                    <div className={`flex items-center sm:justify-end text-lg font-semibold ${changeColor}`}>
                         <span>Projected next-session change {projected}</span>
                     </div>
                 </div>

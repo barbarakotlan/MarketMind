@@ -111,13 +111,14 @@ const Sidebar = ({ isCollapsed, onToggleCollapse }) => {
             setNewAlertCount(0);
         }
         setActivePage(pageName);
+        if (!isCollapsed && window.matchMedia?.('(max-width: 639px)').matches) onToggleCollapse();
     };
 
     const handleRecentAiChatClick = (chatId) => {
         if (typeof window !== 'undefined') {
             window.sessionStorage.setItem('marketmindai:selectedChatId', chatId);
         }
-        setActivePage('marketmindAI');
+        handleNavClick('marketmindAI');
         window.dispatchEvent(new CustomEvent('marketmindai:select-chat', { detail: { chatId } }));
     };
 
@@ -148,6 +149,8 @@ const Sidebar = ({ isCollapsed, onToggleCollapse }) => {
             <div>
                 <button
                     onClick={() => handleNavClick(item.page)}
+                    aria-label={item.label}
+                    aria-current={isActive ? 'page' : undefined}
                     title={isCollapsed ? item.label : undefined}
                     className={`relative w-full flex items-center rounded-lg px-2 py-2 text-sm font-medium transition-colors duration-150 ${
                         isCollapsed ? 'justify-center' : 'justify-start space-x-3'
@@ -236,6 +239,7 @@ const Sidebar = ({ isCollapsed, onToggleCollapse }) => {
                 <button
                     onClick={onToggleCollapse}
                     className="flex-shrink-0 rounded-md p-1 text-mm-text-secondary transition-colors hover:bg-mm-surface-subtle hover:text-mm-text-primary"
+                    aria-expanded={!isCollapsed}
                     aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
                 >
                     {isCollapsed ? (

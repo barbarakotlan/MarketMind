@@ -132,7 +132,7 @@ const MarketMindAIPage = () => {
                                                     internationalTickerContext
                                                         ? 'Akshare-backed international context is available for research, while predictions and memo artifacts remain US-only in phase 1.'
                                                         : contextData.predictionSnapshot
-                                                        ? `${contextData.predictionSnapshot.confidence}% confidence vs $${contextData.predictionSnapshot.recentClose} close`
+                                                        ? `${contextData.predictionSnapshot.confidence}/100 model agreement · recent close $${contextData.predictionSnapshot.recentClose}`
                                                         : 'No prediction snapshot available right now.'
                                                 }
                                             />

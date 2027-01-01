@@ -42,7 +42,7 @@ const evaluationPayload = {
             metrics: { mae: 1.3, rmse: 1.5, mape: 1.4, r_squared: 0.78, directional_accuracy: 50.0 },
         },
     },
-    evaluationOptions: { includeExplanations: true },
+    evaluationOptions: {},
     returns: {
         initial_capital: 10000,
         final_value: 10125,
@@ -84,7 +84,39 @@ describe('ModelPerformancePage', () => {
         expect(apiRequest).toHaveBeenCalled();
         expect(await screen.findByText('Feature Spec')).toBeInTheDocument();
         expect(screen.getByText('prediction-stack-v2')).toBeInTheDocument();
-        expect(screen.getByText(/Ensemble now blends AutoARIMA, Linear Regression, Random Forest, Gradient Boosting, and XGBoost/)).toBeInTheDocument();
+        expect(screen.getByText(/Ensemble components include Linear Regression, AutoARIMA/)).toBeInTheDocument();
+        expect(screen.getByText(/refit every 5 sessions/)).toBeInTheDocument();
+        expect(screen.getByText('Lowest MAPE')).toBeInTheDocument();
+        expect(screen.getByText('+0.35 pp')).toBeInTheDocument();
+        expect(screen.getByText('-1.5%')).toHaveClass('text-mm-negative');
+    });
+
+    test('shows actual refit intervals and resets a missing model after re-evaluation', async () => {
+        render(<ModelPerformancePage />);
+        fireEvent.change(screen.getByLabelText('Stock ticker'), { target: { value: 'AAPL' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Evaluate' }));
+        expect(await screen.findByText(/refit every 10 sessions/)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /AutoARIMA/ }));
+        apiRequest.mockResolvedValueOnce({
+            ...evaluationPayload,
+            evaluationOptions: { retrainFrequency: 7, includeExplanations: true },
+            models: { ensemble: evaluationPayload.models.ensemble, lightgbm: evaluationPayload.models.auto_arima },
+            best_model: 'ensemble',
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Evaluate' }));
+        expect(await screen.findByText(/refit every 7 sessions/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Ensemble/, pressed: true })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'LightGBM' }));
+        expect(screen.getByText(/SHAP explanations were unavailable for this run/)).toBeInTheDocument();
+    });
+
+    test('an empty backtest does not render a chart', async () => {
+        apiRequest.mockResolvedValueOnce({ ...evaluationPayload, models: {} });
+        render(<ModelPerformancePage />);
+        fireEvent.change(screen.getByLabelText('Stock ticker'), { target: { value: 'AAPL' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Evaluate' }));
+        expect(await screen.findByRole('alert')).toHaveTextContent('shorter period');
+        expect(screen.queryByTestId('actual-vs-predicted-chart')).toBeNull();
     });
 
     test('offers explainability for gradient boosting', async () => {

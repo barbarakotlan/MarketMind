@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import StockPredictionCard from './ui/StockPredictionCard';
 import PredictionChart from './charts/PredictionChart';
 import ModelComparisonCard from './ui/ModelComparisonCard';
@@ -8,6 +8,16 @@ import { useNavigation } from '../context/NavigationContext';
 
 const DEFAULT_SINGLE_MODEL = 'LinReg';
 
+const isSessionDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value));
+
+const isCompleteForecast = data => (
+    isSessionDate(data?.recentDate) && Number.isFinite(data.recentClose) && data.recentClose > 0 && Number.isFinite(data.recentPredicted)
+    && Array.isArray(data.predictions) && data.predictions.length === 7
+    && data.predictions.every((point, index) => isSessionDate(point?.date)
+        && point.date > (index ? data.predictions[index - 1].date : data.recentDate)
+        && Number.isFinite(point.predictedClose) && point.predictedClose > 0)
+);
+
 const PredictionsPage = () => {
     const { sharedTicker: initialTicker, clearTicker: onConsumeInitialTicker } = useNavigation();
     const [ticker, setTicker] = useState('');
@@ -16,6 +26,20 @@ const PredictionsPage = () => {
     const [error, setError] = useState('');
     const [useEnsemble, setUseEnsemble] = useState(true);
     const [useModel, setUseModel] = useState(DEFAULT_SINGLE_MODEL);
+
+    const requestId = useRef(0);
+
+    const resetForecast = () => {
+        requestId.current += 1;
+        setLoading(false);
+        setPredictionData(null);
+        setError('');
+    };
+
+    const selectModel = (model) => {
+        if (model !== useModel) resetForecast();
+        setUseModel(model);
+    };
 
     const { data: modelInfo, refetch: fetchModels } = useApiData(
         () => apiRequest(API_ENDPOINTS.PREDICTION_MODELS), [], { immediate: false }
@@ -30,7 +54,7 @@ const PredictionsPage = () => {
 
     useEffect(() => {
         if (initialTicker && initialTicker.trim()) {
-            setTicker(initialTicker);
+            setTicker(initialTicker.trim().toUpperCase());
             fetchPredictions(initialTicker);
             if (onConsumeInitialTicker) onConsumeInitialTicker();
         }
@@ -38,18 +62,25 @@ const PredictionsPage = () => {
     }, [initialTicker, useEnsemble]);
 
     const fetchPredictions = async (searchTicker) => {
+        const id = ++requestId.current;
         setLoading(true);
         setError('');
         setPredictionData(null);
 
         try {
-            const data = await apiRequest(buildPredictionEndpoint(searchTicker));
+            const data = await apiRequest(buildPredictionEndpoint(searchTicker.trim()));
+            if (id !== requestId.current) return;
+            if (!isCompleteForecast(data)) {
+                setError('A complete seven-session forecast is unavailable. Try again or choose another ticker.');
+                return;
+            }
             setPredictionData(data);
         } catch (err) {
-            setError(err.message || `Error: Could not fetch predictions for ${searchTicker.toUpperCase()}. Please check the ticker and try again.`);
-            console.error('Prediction fetch error:', err);
+            if (id === requestId.current) {
+                setError(err.message || 'Could not fetch predictions. Check the ticker and try again.');
+            }
         } finally {
-            setLoading(false);
+            if (id === requestId.current) setLoading(false);
         }
     };
 
@@ -65,10 +96,12 @@ const PredictionsPage = () => {
     };
 
     const handleSelectEnsembleMode = () => {
+        if (!useEnsemble) resetForecast();
         setUseEnsemble(true);
     };
 
     const handleSelectSingleModelMode = () => {
+        if (useEnsemble) resetForecast();
         setUseEnsemble(false);
         if (!modelInfo) fetchModels();
         if (!useModel) {
@@ -105,7 +138,11 @@ const PredictionsPage = () => {
                                 <input
                                     type="text"
                                     value={ticker}
-                                    onChange={(e) => setTicker(e.target.value.toUpperCase())}
+                                    aria-label="Stock ticker"
+                                    onChange={(e) => {
+                                        resetForecast();
+                                        setTicker(e.target.value.toUpperCase());
+                                    }}
                                     placeholder="Enter stock ticker (e.g., AAPL, TSLA, MSFT)"
                                     className="ui-input pl-12 text-lg"
                                 />
@@ -131,6 +168,7 @@ const PredictionsPage = () => {
                     <div className="flex flex-wrap items-center justify-center gap-3">
                         <button
                             type="button"
+                            aria-pressed={useEnsemble}
                             onClick={handleSelectEnsembleMode}
                             className={`flex items-center ${modeButtonClass(useEnsemble)}`}
                         >
@@ -146,6 +184,7 @@ const PredictionsPage = () => {
                         </button>
                         <button
                             type="button"
+                            aria-pressed={!useEnsemble}
                             onClick={handleSelectSingleModelMode}
                             className={`flex items-center ${modeButtonClass(!useEnsemble)}`}
                         >
@@ -161,27 +200,27 @@ const PredictionsPage = () => {
                         </button>
                         {!useEnsemble && (
                             <div className="flex flex-wrap gap-3">
-                                <button type="button" onClick={() => setUseModel('LinReg')} className={modelButtonClass(useModel === 'LinReg')}>
+                                <button type="button" aria-pressed={useModel === 'LinReg'} onClick={() => selectModel('LinReg')} className={modelButtonClass(useModel === 'LinReg')}>
                                     Linear Regression
                                 </button>
-                                <button type="button" onClick={() => setUseModel('RandomForest')} className={modelButtonClass(useModel === 'RandomForest')}>
+                                <button type="button" aria-pressed={useModel === 'RandomForest'} onClick={() => selectModel('RandomForest')} className={modelButtonClass(useModel === 'RandomForest')}>
                                     Random Forest
                                 </button>
-                                <button type="button" onClick={() => setUseModel('XGBoost')} className={modelButtonClass(useModel === 'XGBoost')}>
+                                <button type="button" aria-pressed={useModel === 'XGBoost'} onClick={() => selectModel('XGBoost')} className={modelButtonClass(useModel === 'XGBoost')}>
                                     XGBoost
                                 </button>
-                                <button type="button" onClick={() => setUseModel('GradientBoosting')} className={modelButtonClass(useModel === 'GradientBoosting')}>
+                                <button type="button" aria-pressed={useModel === 'GradientBoosting'} onClick={() => selectModel('GradientBoosting')} className={modelButtonClass(useModel === 'GradientBoosting')}>
                                     Gradient Boosting
                                 </button>
                                 {['LightGBM', 'CatBoost'].map(model => modelInfo?.optionalModels?.[model] && (
-                                    <button key={model} type="button" onClick={() => setUseModel(model)} className={modelButtonClass(useModel === model)}>
+                                    <button key={model} type="button" aria-pressed={useModel === model} onClick={() => selectModel(model)} className={modelButtonClass(useModel === model)}>
                                         {model}
                                     </button>
                                 ))}
-                                <button type="button" onClick={() => setUseModel('LSTM')} className={modelButtonClass(useModel === 'LSTM')}>
+                                <button type="button" aria-pressed={useModel === 'LSTM'} onClick={() => selectModel('LSTM')} className={modelButtonClass(useModel === 'LSTM')}>
                                     LSTM
                                 </button>
-                                <button type="button" onClick={() => setUseModel('Transformer')} className={modelButtonClass(useModel === 'Transformer')}>
+                                <button type="button" aria-pressed={useModel === 'Transformer'} onClick={() => selectModel('Transformer')} className={modelButtonClass(useModel === 'Transformer')}>
                                     Transformer
                                 </button>
                             </div>
@@ -190,13 +229,13 @@ const PredictionsPage = () => {
                 </form>
             </div>
             {error && (
-                <div className="rounded-card border border-mm-negative/20 bg-mm-negative/10 px-6 py-4 animate-fade-in">
+                <div role="alert" className="rounded-card border border-mm-negative/20 bg-mm-negative/10 px-6 py-4 animate-fade-in">
                     <p className="font-medium text-mm-negative">{error}</p>
                 </div>
             )}
 
             {loading && (
-                <div className="text-center py-12 animate-fade-in">
+                <div role="status" className="text-center py-12 animate-fade-in">
                     <div className="inline-block animate-spin rounded-full h-12 w-12 border-4 border-mm-accent-primary border-t-transparent"></div>
                     <p className="mt-4 text-mm-text-secondary">Analyzing stock data and generating predictions...</p>
                 </div>

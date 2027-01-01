@@ -100,16 +100,16 @@ describe('App', () => {
         window.localStorage.clear();
     });
 
-    test('shows the landing page first', () => {
+    test('shows the landing page first', async () => {
         render(<App />);
 
-        expect(screen.getByText('Landing Page')).toBeInTheDocument();
+        expect(await screen.findByText('Landing Page')).toBeInTheDocument();
     });
 
-    test('shows the auth page after entering the app when signed out', () => {
+    test('shows the auth page after entering the app when signed out', async () => {
         render(<App />);
 
-        fireEvent.click(screen.getByText('Enter App'));
+        fireEvent.click(await screen.findByText('Enter App'));
 
         expect(screen.getByText('Auth Page')).toBeInTheDocument();
         expect(screen.getByTestId('auth-fetch-bridge')).toBeInTheDocument();
@@ -158,10 +158,10 @@ describe('App', () => {
         expect(await screen.findByText('Fundamentals Page')).toBeInTheDocument();
     });
 
-    test('persists app entry so refresh stays in the app shell', () => {
+    test('persists app entry so refresh stays in the app shell', async () => {
         render(<App />);
 
-        fireEvent.click(screen.getByText('Enter App'));
+        fireEvent.click(await screen.findByText('Enter App'));
 
         expect(window.localStorage.getItem('marketmind.hideLanding')).toBe('true');
     });

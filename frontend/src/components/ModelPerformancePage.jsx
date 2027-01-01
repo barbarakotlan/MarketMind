@@ -1,35 +1,21 @@
 import React, { useState } from 'react';
 import ActualVsPredictedChart from './charts/ActualVsPredictedChart';
 import { API_ENDPOINTS, apiRequest } from '../config/api';
+import { formatModelName } from './forecastModels';
 
-const MODEL_LABELS = {
-    ensemble: 'Ensemble',
-    auto_arima: 'AutoARIMA',
-    naive: 'Naive',
-    seasonal_naive_5: 'Seasonal Naive (5)',
-    linear_regression: 'Linear Regression',
-    random_forest: 'Random Forest',
-    xgboost: 'XGBoost',
-    gradient_boosting: 'Gradient Boosting',
-    lightgbm: 'LightGBM',
-    catboost: 'CatBoost',
-    lstm: 'LSTM',
-    transformer: 'Transformer',
-};
-
-const formatModelName = (modelName) => (
-    MODEL_LABELS[modelName] || modelName.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase())
+const hasEvaluation = data => (
+    data?.test_period && data.models?.[data.best_model] && Array.isArray(data.dates)
+    && data.dates.length > 0 && data.dates.every(date => typeof date === 'string')
+    && Array.isArray(data.actuals) && data.actuals.length === data.dates.length && data.actuals.every(Number.isFinite)
+    && Object.values(data.models).every(model => model?.metrics && Array.isArray(model.predictions)
+        && model.predictions.length === data.dates.length && model.predictions.every(Number.isFinite))
 );
 
-const metricToneClass = (value, positiveIsGood = true) => {
+const metricToneClass = (value) => {
     if (value === null || value === undefined || Number.isNaN(Number(value))) {
         return 'text-mm-text-secondary';
     }
-    const isPositive = Number(value) >= 0;
-    if (positiveIsGood) {
-        return isPositive ? 'text-mm-positive' : 'text-mm-negative';
-    }
-    return isPositive ? 'text-mm-negative' : 'text-mm-positive';
+    return Number(value) >= 0 ? 'text-mm-positive' : 'text-mm-negative';
 };
 
 const ModelPerformancePage = () => {
@@ -69,25 +55,39 @@ const ModelPerformancePage = () => {
                     include_explanations: false,
                 };
 
-            const data = await apiRequest(API_ENDPOINTS.EVALUATE(ticker.toUpperCase(), params));
-            setEvaluationData(data);
-        } catch (err) {
+            const data = await apiRequest(API_ENDPOINTS.EVALUATE(ticker.trim().toUpperCase(), params));
+            if (!hasEvaluation(data)) {
+                setError('No complete evaluation is available. Try a shorter period or another ticker.');
+                return;
+            }
+            setSelectedModel(current => data.models[current] ? current : data.models.ensemble ? 'ensemble' : data.best_model);
+            setEvaluationData({
+                ...data,
+                evaluationOptions: {
+                    retrainFrequency: params.retrain_frequency,
+                    includeExplanations: params.include_explanations,
+                    ...data.evaluationOptions,
+                },
+            });
+        } catch {
             setError(`Error: Could not evaluate ${ticker.toUpperCase()}. Please check the ticker and try again.`);
-            console.error('Evaluation error:', err);
         } finally {
             setLoading(false);
         }
     };
 
+    const ensembleModels = Object.keys(evaluationData?.models || {})
+        .filter(model => !['naive', 'seasonal_naive_5', 'ensemble'].includes(model))
+        .map(formatModelName);
     const selectedExplainability = evaluationData?.models?.[selectedModel]?.explainability;
-    const selectedModelSupportsShap = ['linear_regression', 'random_forest', 'gradient_boosting', 'xgboost'].includes(selectedModel);
+    const selectedModelSupportsShap = ['linear_regression', 'random_forest', 'gradient_boosting', 'xgboost', 'lightgbm', 'catboost'].includes(selectedModel);
 
     return (
         <div className="ui-page animate-fade-in space-y-8">
             <div className="ui-page-header text-center">
                 <h1 className="ui-page-title mb-2">Model Performance Evaluation</h1>
                 <p className="ui-page-subtitle">
-                    Professional backtesting for the prediction stack with fast and deep evaluation modes.
+                    Compare one-session forecasts with actual closing prices over a historical test period.
                 </p>
             </div>
 
@@ -106,6 +106,8 @@ const ModelPerformancePage = () => {
                                 </svg>
                                 <input
                                     type="text"
+                                    aria-label="Stock ticker"
+                                    disabled={loading}
                                     value={ticker}
                                     onChange={(e) => setTicker(e.target.value.toUpperCase())}
                                     placeholder="Enter stock ticker (e.g., AAPL, TSLA, MSFT)"
@@ -116,6 +118,8 @@ const ModelPerformancePage = () => {
 
                         <div className="w-full lg:w-52">
                             <select
+                                aria-label="Test period"
+                                disabled={loading}
                                 value={testDays}
                                 onChange={(e) => setTestDays(parseInt(e.target.value, 10))}
                                 className="ui-input"
@@ -138,6 +142,7 @@ const ModelPerformancePage = () => {
                     <label className="flex items-center gap-3 text-sm text-mm-text-secondary">
                         <input
                             type="checkbox"
+                            disabled={loading}
                             checked={deepEvaluation}
                             onChange={(e) => setDeepEvaluation(e.target.checked)}
                             className="h-4 w-4 rounded border-mm-border text-mm-accent-primary focus:ring-mm-accent-primary"
@@ -152,15 +157,15 @@ const ModelPerformancePage = () => {
             </div>
 
             {error && (
-                <div className="ui-banner ui-banner-error animate-fade-in">
+                <div role="alert" className="ui-banner ui-banner-error animate-fade-in">
                     <p className="font-medium">{error}</p>
                 </div>
             )}
 
             {loading && (
-                <div className="py-12 text-center animate-fade-in">
+                <div role="status" className="py-12 text-center animate-fade-in">
                     <div className="inline-block h-12 w-12 animate-spin rounded-full border-4 border-mm-accent-primary border-t-transparent"></div>
-                    <p className="mt-4 text-mm-text-secondary">Running professional evaluation...</p>
+                    <p className="mt-4 text-mm-text-secondary">Running evaluation...</p>
                     <p className="mt-2 text-sm text-mm-text-tertiary">Training models and backtesting the evaluation window.</p>
                 </div>
             )}
@@ -181,7 +186,7 @@ const ModelPerformancePage = () => {
                                 </p>
                             </div>
                             <div className="text-center">
-                                <p className="text-sm text-mm-text-secondary mb-1">Best Model</p>
+                                <p className="text-sm text-mm-text-secondary mb-1">Lowest MAPE</p>
                                 <p className="text-lg font-semibold text-mm-positive">
                                     {formatModelName(evaluationData.best_model)}
                                 </p>
@@ -207,6 +212,7 @@ const ModelPerformancePage = () => {
                             {Object.keys(evaluationData.models).map((modelName) => (
                                 <button
                                     key={modelName}
+                                    aria-pressed={selectedModel === modelName}
                                     onClick={() => setSelectedModel(modelName)}
                                     className={selectedModel === modelName ? 'ui-button-primary px-5 py-3' : 'ui-button-secondary px-5 py-3'}
                                 >
@@ -233,7 +239,7 @@ const ModelPerformancePage = () => {
                                         <th className="px-4 py-3 text-center font-semibold text-mm-text-secondary">RMSE</th>
                                         <th className="px-4 py-3 text-center font-semibold text-mm-text-secondary">MAPE</th>
                                         <th className="px-4 py-3 text-center font-semibold text-mm-text-secondary">R²</th>
-                                        <th className="px-4 py-3 text-center font-semibold text-mm-text-secondary">Dir Acc</th>
+                                        <th className="px-4 py-3 text-center font-semibold text-mm-text-secondary">Directional accuracy</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -251,7 +257,7 @@ const ModelPerformancePage = () => {
                                                 <td className="px-4 py-3 text-center text-mm-text-secondary">${data.metrics.mae}</td>
                                                 <td className="px-4 py-3 text-center text-mm-text-secondary">${data.metrics.rmse}</td>
                                                 <td className="px-4 py-3 text-center font-medium text-mm-accent-primary">{data.metrics.mape}%</td>
-                                                <td className="px-4 py-3 text-center font-medium text-mm-positive">{data.metrics.r_squared}</td>
+                                                <td className={`px-4 py-3 text-center font-medium ${metricToneClass(data.metrics.r_squared)}`}>{data.metrics.r_squared}</td>
                                                 <td className="px-4 py-3 text-center font-medium text-mm-text-primary">{data.metrics.directional_accuracy}%</td>
                                             </tr>
                                         );
@@ -263,7 +269,11 @@ const ModelPerformancePage = () => {
 
                     {evaluationData.returns && (
                         <div className="ui-panel p-6">
-                            <h3 className="mb-6 text-xl font-semibold text-mm-text-primary">Trading Performance (Ensemble Strategy)</h3>
+                            <h3 className="mb-6 text-xl font-semibold text-mm-text-primary">Simulated Ensemble Strategy</h3>
+                            <p className="mb-4 text-sm text-mm-text-secondary">
+                                The simulation assumes trades at the observed close with no fees or slippage.
+                                It compares the ensemble with buying and holding the same stock.
+                            </p>
                             <div className="grid grid-cols-2 gap-6 md:grid-cols-4 lg:grid-cols-6">
                                 <div className="ui-panel-subtle p-4 text-center">
                                     <p className="text-sm text-mm-text-secondary mb-1">Initial Capital</p>
@@ -280,10 +290,10 @@ const ModelPerformancePage = () => {
                                     </p>
                                 </div>
                                 <div className="ui-panel-subtle p-4 text-center">
-                                    <p className="text-sm text-mm-text-secondary mb-1">vs Buy & Hold</p>
+                                    <p className="text-sm text-mm-text-secondary mb-1">vs Buy & Hold (percentage points)</p>
                                     <p className={`text-2xl font-semibold ${metricToneClass(evaluationData.returns.outperformance)}`}>
                                         {evaluationData.returns.outperformance > 0 ? '+' : ''}
-                                        {evaluationData.returns.outperformance}%
+                                        {evaluationData.returns.outperformance} pp
                                     </p>
                                 </div>
                                 <div className="ui-panel-subtle p-4 text-center">
@@ -292,7 +302,7 @@ const ModelPerformancePage = () => {
                                 </div>
                                 <div className="ui-panel-subtle p-4 text-center">
                                     <p className="text-sm text-mm-text-secondary mb-1">Max Drawdown</p>
-                                    <p className={`text-2xl font-semibold ${metricToneClass(evaluationData.returns.max_drawdown, false)}`}>
+                                    <p className={`text-2xl font-semibold ${metricToneClass(evaluationData.returns.max_drawdown)}`}>
                                         {evaluationData.returns.max_drawdown}%
                                     </p>
                                 </div>
@@ -306,7 +316,7 @@ const ModelPerformancePage = () => {
                     <div className="ui-panel p-6">
                         <h3 className="mb-2 text-xl font-semibold text-mm-text-primary">Explainability</h3>
                         <p className="mb-6 text-sm text-mm-text-secondary">
-                            SHAP is available for Linear Regression, Random Forest, Gradient Boosting, and XGBoost in deep evaluation mode.
+                            SHAP estimates how each input affected the fitted model’s prediction. Deep evaluation requests explanations for linear and tree models.
                         </p>
 
                         {selectedExplainability ? (
@@ -347,9 +357,11 @@ const ModelPerformancePage = () => {
                             </div>
                         ) : (
                             <div className="ui-panel-subtle p-4 text-sm text-mm-text-secondary">
-                                {selectedModelSupportsShap
-                                    ? 'Run deep evaluation to generate SHAP explainability for this model.'
-                                    : 'SHAP explanations are unavailable for this model. Use Linear Regression, Random Forest, Gradient Boosting, or XGBoost in deep mode.'}
+                                {!selectedModelSupportsShap
+                                    ? 'SHAP explanations are unavailable for this model.'
+                                    : evaluationData.evaluationOptions.includeExplanations
+                                        ? 'SHAP explanations were unavailable for this run.'
+                                        : 'Run deep evaluation to generate SHAP explainability for this model.'}
                             </div>
                         )}
                     </div>
@@ -357,10 +369,11 @@ const ModelPerformancePage = () => {
                     <div className="ui-banner ui-banner-warning">
                         <h3 className="mb-2 font-semibold">About This Evaluation</h3>
                         <ul className="space-y-1 text-sm">
-                            <li>• Rolling window backtesting with model retraining every 5 days</li>
-                            <li>• Versioned forecasting feature spec with lag, rolling trend, volatility, momentum, volume, and session features</li>
-                            <li>• Ensemble now blends AutoARIMA, Linear Regression, Random Forest, Gradient Boosting, and XGBoost</li>
-                            <li>• Metrics: MAE, MAPE, R², and directional accuracy</li>
+                            <li>• Each forecast covers one session. Models refit every {evaluationData.evaluationOptions.retrainFrequency} sessions.</li>
+                            <li>• The models use past closes, rolling statistics, lagged volume and calendar features.</li>
+                            {ensembleModels.length > 0 && <li>• Ensemble components include {ensembleModels.join(', ')}.</li>}
+                            <li>• MAE and RMSE measure price error in dollars. The trophy marks the lowest mean absolute percentage error (MAPE) before rounding.</li>
+                            <li>• Directional accuracy measures how often the forecast and actual close moved the same way from the preceding close.</li>
                             <li>• Past performance does not guarantee future results</li>
                         </ul>
                     </div>
@@ -375,7 +388,7 @@ const ModelPerformancePage = () => {
                         </svg>
                     </div>
                     <h3 className="mb-2 text-xl font-semibold text-mm-text-primary">No Evaluation Yet</h3>
-                    <p>Enter a stock ticker above to run professional backtesting.</p>
+                    <p>Enter a stock ticker above to run a backtest.</p>
                 </div>
             )}
         </div>
