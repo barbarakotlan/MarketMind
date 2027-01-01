@@ -1,428 +1,75 @@
-# Prediction Stack v2 - Data Specifications
+# Forecasts and historical evaluation
 
-## 📊 Overview
-This document defines the exact data requirements for professional backtesting and evaluation of our ML prediction models.
+The backend identifies this feature set as `prediction-stack-v3`. [Prediction service](../../backend/prediction_service.py) implements the models and evaluation. [Market data handlers](../../backend/api_handlers_market_data.py) set the defaults used by the app. The [offline agent kit](../../packages/agent/README.md) uses its own simulated data and worked examples.
 
----
+## What each result measures
 
-## 1. Historical Stock Data (Primary)
+| Result | What it tells you |
+| --- | --- |
+| Seven-session forecast | A path from the latest observed close through the next seven US exchange sessions. The preview uses three sessions. |
+| Model agreement | How closely the component models predict the **first** close. They can agree and still be wrong. |
+| Historical evaluation | Repeated predictions of the **next** close, with the actual preceding close available at each step. This measures one-session performance only. |
+| Simulated returns | The result of applying a hypothetical trading rule to those historical one-session forecasts. |
 
-### Source
-- **Primary Provider:** Alpha Vantage (TIME_SERIES_DAILY_ADJUSTED)
-- **Fallback Provider:** yfinance
-- **Period:** 2 years minimum (504 trading days)
-- **Granularity:** Daily
-- **Price Type:** Adjusted Close (handles splits/dividends)
+## Price history
 
-### Why Alpha Vantage?
-- ✅ More reliable than yfinance
-- ✅ Up to 20+ years of historical data
-- ✅ Properly adjusted for splits and dividends
-- ✅ Better data quality and consistency
-- ⚠️ Rate limit: 5 API calls per minute (free tier)
+[The fetcher](../../backend/data_fetcher.py) requests two years of adjusted daily bars from yfinance. With fewer than 280 rows, it can request full daily history from Alpha Vantage when a key is configured. It prefers an adjusted history at each threshold, first 280 rows and then 120. Shorter yfinance histories remain usable by some standalone models. The providers are never spliced together.
 
-### Required Fields
-```python
-{
-    'Date': DatetimeIndex,  # Trading dates (chronological)
-    'Open': float,           # Opening price
-    'High': float,           # Highest price of day
-    'Low': float,            # Lowest price of day
-    'Close': float,          # Closing price (PRIMARY TARGET)
-    'Volume': int,           # Trading volume
-    'Adj Close': float       # Adjusted closing price
-}
+Alpha Vantage daily closes are unadjusted. Splits can produce large changes. Adjusted history can also change as providers revise earlier prices. A backtest uses the history available at run time and cannot reconstruct every data revision an investor would have seen on each historical date.
+
+- Rows are sorted by session. The last revision for a duplicate timestamp wins. A missing, nonpositive or nonfinite latest close makes the series unavailable. Invalid earlier closes are omitted. Large moves are retained.
+- Only rows in the supplied history window can contribute to a forecast. Metadata can supply missing fields such as volume for those dates. It cannot restore later rows.
+- The ensemble, preview and evaluation require at least 120 rows. Linear regression, random forest and XGBoost use up to 126 rows in standalone mode and require 40. The other standalone routes request up to 252 rows and require 200.
+- Forecast dates come from the [US exchange calendar](../../backend/exchange_session_service.py). A missing date or invalid price prevents publication of a partial series.
+- The in-process cache lasts five minutes. Once refreshed data arrives, the model and evaluation caches distinguish histories by dates, closes and volume, including revisions that leave the row count unchanged.
+
+## Inputs and models
+
+Each observed session gets a sequential integer and a closing-price target. MLForecast builds these inputs for the target session.
+
+| Input | Values available at the forecast origin |
+| --- | --- |
+| Price lags | Closes 1, 2, 3, 5, 10 and 20 observations back |
+| Rolling features | Mean and standard deviation over 3, 5 and 10 closes ending at lag 1, plus the three-close mean ending at lag 5 |
+| Volume ratios | Preceding volume divided by its trailing 5- and 20-session means, with 1 for unavailable ratios. Future steps carry forward the last observed ratios. |
+| Calendar | Target weekday, month and quarter |
+
+MLForecast predicts subsequent steps recursively. The default ensemble combines linear regression, random forest, gradient boosting and XGBoost with StatsForecast’s AutoARIMA. Evaluation also reports the last-close and five-session seasonal naive benchmarks. These two baselines receive no ensemble weight. The separate LSTM and Transformer routes do not participate in this evaluation.
+
+LightGBM and CatBoost are optional. Both were removed from the default environment following audit findings in LightGBM and CatBoost’s transitive Pillow dependency. Separately managed installations should verify NumPy compatibility with the offline regression suite. CatBoost 1.2.5 is incompatible with the pinned NumPy 2 stack. Check `GET /predict/models` for providers available on the running server.
+
+## Calibration and evaluation
+
+1. Calibrate with the most recent one-step windows before the forecast origin. The number of windows is the history length divided by 30, rounded down and constrained to 3–8. Each fit uses at most 180 rows and refits every session.
+2. Normalize inverse mean absolute error across available components. Exact fits share all weight when their error is zero. If calibration fails, log the failure and use equal weights.
+3. In a backtest, freeze those weights **before the first scored session**. Advance the origin one observed session at a time. Align statistical and ML results by ticker, target session and cutoff. Both sets must agree on the observed close.
+4. Rank all evaluated models, including baselines, by unrounded mean absolute percentage error (MAPE). Rounded results can appear tied. MAE and RMSE use price units. R² can be negative. Directional accuracy compares both changes with the same preceding close, including the last training close on the first test day. Flat counts as a distinct direction.
+
+| App default | Fast | Deep |
+| --- | --- | --- |
+| Test sessions | 60 | 60 |
+| Refit interval | 10 sessions | 5 sessions |
+| Training history per window | Up to 450 rows | All preceding rows |
+| SHAP explanations | Off | Requested for supported linear and tree models |
+
+The app reports the actual settings in `evaluationOptions`. SHAP uses the model from the last refit, up to 200 training feature rows as background, and the exact last scored feature row. Explanations can be unavailable even when the forecast succeeds.
+
+### Model agreement
+
+The API retains the field name `confidence`. Let **D** be the mean absolute distance of the next-session component prices from their arithmetic mean. The score is `95 − 100 × D / recentClose`, bounded to 55–95 and rounded to one decimal. It requires at least two forecasts. It conveys neither a probability of success nor a prediction interval.
+
+### Trading simulation
+
+The strategy starts with $10,000. It buys with available cash when the predicted next-session return exceeds 0.5% and sells existing shares when it falls below −0.5%. Otherwise it holds. Any remaining position is valued at the final close. Trade count records signal-driven buys and sells. Buy-and-hold uses the same initial and final closes. Outperformance is the difference in percentage points.
+
+The simulation assumes fills at the observed close, fractional shares and zero costs, slippage and taxes. This timing can be optimistic. Sharpe uses daily portfolio changes and a 252-session annualization factor with zero risk-free rate. Maximum drawdown measures the worst decline from a running peak. Short test windows can make both unstable.
+
+## Reproduce the checks
+
+After installing the [backend dependencies](../../README.md), run from the repository root with Python 3.12.
+
+```sh
+backend/.venv/bin/python -m unittest discover -s backend/tests -p test_forecast_regressions.py
 ```
 
-### Data Quality Requirements
-- ✅ No missing values in Close price
-- ✅ Minimum 300 trading days
-- ✅ Volume data present (no zeros)
-- ✅ Chronological order
-- ✅ No duplicate dates
-- ✅ Flag moves beyond three rolling standard deviations while retaining observed sessions
-- ✅ Handle market gaps (weekends, holidays)
-
----
-
-## 2. Feature Engineering (Versioned Feature Spec)
-
-### Feature Spec Version
-`prediction-stack-v3`
-
-The upgraded stack no longer relies on an "always 42 features" rule. Instead it uses a versioned forecasting feature specification orchestrated through `MLForecast`, with the exact realized feature columns depending on the active lag/rolling transforms.
-
-### Feature Families
-
-#### A. Lag Features
-```python
-lag_1
-lag_2
-lag_3
-lag_5
-lag_10
-lag_20
-```
-**Purpose:** Capture short and medium-term price memory.
-
-#### B. Rolling Trend Features
-```python
-rolling_mean_lag1_window_size3
-rolling_mean_lag1_window_size5
-rolling_mean_lag1_window_size10
-rolling_mean_lag5_window_size3
-```
-**Purpose:** Capture local trend and smoothing behavior without hand-maintaining a fixed feature count.
-
-#### C. Rolling Volatility Features
-```python
-rolling_std_lag1_window_size3
-rolling_std_lag1_window_size5
-rolling_std_lag1_window_size10
-```
-**Purpose:** Capture changing risk and dispersion regimes.
-
-#### D. Momentum / Return Features
-Momentum is represented implicitly through lag structure and rolling transforms rather than a hard-coded return-only block.
-
-#### E. Volume-Derived Features
-```python
-volume_ratio_5
-volume_ratio_20
-```
-**Purpose:** Detect unusual trading activity relative to recent participation.
-
-#### F. Session / Calendar Features
-```python
-session_weekday
-session_month
-session_quarter
-```
-**Purpose:** Provide limited calendar structure while forecast horizons are mapped back to actual trading sessions.
-
-### Handling Early Data
-The feature pipeline uses partial rolling windows where appropriate and fills neutral defaults for unavailable volume ratios. Training still requires sufficient overall history before a model is considered eligible.
-
----
-
-## 3. Backtesting Window Configuration
-
-### Data Split
-```
-Total Data: 504 days (2 years)
-├── Training: 250 days minimum (1 year)
-├── Testing:  60 days (3 months)
-└── Buffer:   30 days (for feature calculation)
-
-Minimum: Need 280 days total (250 train + 30 buffer)
-```
-
-### Rolling Window Strategy
-```
-Timeline:
-[Day 1 -------- Day 250] [Day 251 ------ Day 310]
-      Training                 Testing
-
-Iteration 1: Train on [1-250],   predict day 251
-Iteration 2: Train on [1-255],   predict day 256  (retrain every 5 days)
-Iteration 3: Train on [1-260],   predict day 261
-Iteration 4: Train on [1-265],   predict day 266
-...
-Iteration 12: Train on [1-305],  predict day 310
-```
-
-### Parameters
-```python
-MIN_TRAIN_DAYS = 120      # Minimum history for production ensemble eligibility
-TEST_DAYS = 60            # Testing period
-RETRAIN_FREQUENCY = 5     # Retrain every 5 trading sessions
-PREDICTION_HORIZON = 1    # Predict 1 trading session ahead in rolling evaluation
-STEP_SIZE = 1             # Evaluate every day
-```
-
----
-
-## 4. Model Training Requirements
-
-### Statistical Benchmarks (`StatsForecast`)
-```python
-naive
-seasonal_naive_5
-auto_arima
-```
-
-### Production ML Models (`MLForecast`)
-
-#### Random Forest
-```python
-{
-    'n_estimators': 200,
-    'max_depth': 12,
-    'min_samples_split': 4,
-    'min_samples_leaf': 2,
-    'random_state': 42,
-    'n_jobs': -1
-}
-```
-
-#### XGBoost
-```python
-{
-    'n_estimators': 200,
-    'max_depth': 6,
-    'learning_rate': 0.05,
-    'subsample': 0.85,
-    'colsample_bytree': 0.85,
-    'random_state': 42,
-    'n_jobs': 1
-}
-```
-
-#### Linear Regression
-```python
-{
-    'model': 'sklearn.linear_model.LinearRegression',
-    'orchestrator': 'MLForecast'
-}
-```
-
-### Production Ensemble
-The live production ensemble is a weighted average of:
-- `auto_arima`
-- `linear_regression`
-- `random_forest`
-- `xgboost`
-- `gradient_boosting`
-- `lightgbm` (optional)
-- `catboost` (optional)
-
-The default installation omits LightGBM and CatBoost pending patched releases of LightGBM
-and Pillow, a transitive dependency of CatBoost. For deployments with separately managed
-providers, verify NumPy compatibility with the offline forecast regression suite. In particular,
-CatBoost 1.2.5 is incompatible with the pinned NumPy 2 stack. The API advertises importable
-optional providers at `GET /predict/models` and returns HTTP 503 for an unavailable provider.
-
-The ensemble uses available validated components. LSTM and Transformer have independent forecast routes.
-Volume ratios use the preceding session. Future sessions carry the latest observed ratios forward.
-Backtests freeze weights at the first cutoff, before the scored period.
-
-Weights are derived from recent rolling validation error using inverse-error normalization, with equal-weight fallback when validation is unavailable.
-
----
-
-## 5. Evaluation Metrics
-
-### Accuracy Metrics
-```python
-MAE   = Mean Absolute Error (dollars)
-RMSE  = Root Mean Square Error (dollars)
-MAPE  = Mean Absolute Percentage Error (%)
-R²    = Coefficient of Determination (0-1)
-```
-
-### Trading Performance Metrics
-```python
-Total Return         = % gain/loss from strategy
-Buy-Hold Return      = % if just bought and held
-Outperformance       = Total Return - Buy-Hold Return
-Sharpe Ratio         = Risk-adjusted returns
-Max Drawdown         = Largest peak-to-trough decline
-Win Rate             = % of profitable trades
-```
-
-### Directional Accuracy
-Each one-session forecast and realized move uses the preceding observed close as its baseline.
-The first forecast uses the last training close. A flat move is a separate direction.
-Trading signals and the buy-and-hold benchmark start at that same cutoff.
-
-```python
-Correct Direction    = % of times predicted up/down correctly
-Correct Ups          = True positives
-Correct Downs        = True negatives
-False Positives      = Predicted up, went down
-False Negatives      = Predicted down, went up
-```
-
----
-
-## 6. Data Structure Example
-
-### Input DataFrame
-```python
-Shape: (N, feature_count + 1 target)
-
-Index: DatetimeIndex(['2023-11-01', '2023-11-02', ...])
-
-Columns:
-- y                            # TARGET
-- lag_1, lag_2, lag_3, ...
-- rolling_mean_lag1_window_size3, ...
-- rolling_std_lag1_window_size3, ...
-- volume_ratio_5
-- volume_ratio_20
-- session_weekday
-- session_month
-- session_quarter
-```
-
-### Output JSON
-```json
-{
-  "ticker": "AAPL",
-  "model_name": "ensemble",
-  "test_period": {
-    "start_date": "2025-08-01",
-    "end_date": "2025-10-31",
-    "days": 60
-  },
-  "predictions": [270.5, 271.2, 272.1, ...],
-  "actuals": [269.8, 271.5, 271.9, ...],
-  "dates": ["2025-08-01", "2025-08-02", ...],
-  "metrics": {
-    "mae": 1.85,
-    "rmse": 2.34,
-    "mape": 1.2,
-    "r_squared": 0.92,
-    "directional_accuracy": 78.3
-  },
-  "returns": {
-    "initial_capital": 10000,
-    "final_value": 11250,
-    "total_return": 12.5,
-    "buy_hold_return": 8.3,
-    "outperformance": 4.2,
-    "sharpe_ratio": 1.85,
-    "max_drawdown": -3.2,
-    "win_rate": 65.0,
-    "num_trades": 24
-  },
-  "model_breakdown": {
-    "linear_regression": {
-      "mae": 2.10,
-      "mape": 1.5
-    },
-    "random_forest": {
-      "mae": 1.92,
-      "mape": 1.3
-    },
-    "xgboost": {
-      "mae": 1.72,
-      "mape": 1.1
-    },
-    "ensemble": {
-      "mae": 1.85,
-      "mape": 1.2
-    }
-  }
-}
-```
-
----
-
-## 7. Implementation Checklist
-
-### Phase 1: Data Preparation
-- [ ] Download 2 years of historical data via yfinance
-- [ ] Validate data quality (no missing values)
-- [ ] Create versioned forecasting features through MLForecast
-- [ ] Handle early data (first 30 days)
-- [ ] Normalize/standardize features
-- [ ] Split into train/test windows
-
-### Phase 2: Model Training
-- [ ] Implement rolling window logic
-- [ ] Train statistical benchmark models on first window
-- [ ] Train Random Forest on first window
-- [ ] Train XGBoost on first window
-- [ ] Train Linear Regression on first window
-- [ ] Retrain every 5 days
-
-### Phase 3: Prediction & Evaluation
-- [ ] Make predictions for each test day
-- [ ] Store predictions and actuals
-- [ ] Calculate all metrics (MAE, RMSE, MAPE, etc.)
-- [ ] Calculate trading returns
-- [ ] Calculate directional accuracy
-
-### Phase 4: API Integration
-- [ ] Create `/evaluate/<ticker>` endpoint
-- [ ] Return comprehensive JSON response
-- [ ] Include optional SHAP explainability payloads
-- [ ] Add error handling
-- [ ] Add logging
-
-### Phase 5: Frontend Display
-- [ ] Create actual vs predicted chart
-- [ ] Display metrics table
-- [ ] Show cumulative returns graph
-- [ ] Model performance comparison
-
----
-
-## 8. Example Usage
-
-### Python Code
-```python
-from professional_evaluation import rolling_window_backtest
-
-# Evaluate AAPL over 60 days
-result = rolling_window_backtest(
-    ticker='AAPL',
-    test_days=60,
-    retrain_frequency=5,
-    fast_mode=False,
-    include_explanations=True,
-)
-
-print(f"Feature spec: {result['featureSpecVersion']}")
-print(f"MAE: ${result['models']['ensemble']['metrics']['mae']}")
-print(f"MAPE: {result['models']['ensemble']['metrics']['mape']}%")
-print(f"Return: {result['returns']['total_return']}%")
-```
-
-### API Call
-```bash
-curl "http://localhost:5001/evaluate/AAPL?test_days=60"
-```
-
----
-
-## 9. Performance Benchmarks
-
-### Expected Performance
-```
-Good Model:
-- MAPE < 2%
-- Directional Accuracy > 60%
-- Outperformance > 0%
-
-Excellent Model:
-- MAPE < 1%
-- Directional Accuracy > 70%
-- Outperformance > 5%
-```
-
-### Runtime
-```
-Single ticker evaluation (60 days):
-- Random Forest: ~10 seconds
-- XGBoost: ~8 seconds
-- Linear Regression: ~2 seconds
-- Total: ~20-30 seconds
-```
-
----
-
-## 10. Next Steps
-
-1. ✅ Review this spec
-2. ⏳ Implement fixed feature engineering
-3. ⏳ Build rolling window backtester
-4. ⏳ Create evaluation API
-5. ⏳ Build frontend visualization
-
----
-
-**Last Updated:** November 4, 2025
-**Version:** 1.0
-**Status:** Ready for Implementation
+The suite uses seeded synthetic prices and volume. It fits the default forecasting stack, compares repeated cold runs, and changes later observations to check that earlier predictions stay fixed. CI also runs it inside the production image with networking disabled. These checks establish behavior on controlled inputs. They provide no evidence of future investment performance.

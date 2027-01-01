@@ -27,7 +27,7 @@ Ask a question about a stock, test the forecast behind the answer, then try the 
 |---|---|
 | **Research** | Search and screen stocks, then read fundamentals, SEC filings and news. MarketMindAI answers questions using that context and drafts investment memos, each with a "What Would Change My Mind" section. |
 | **Forecast** | Get a seven-session forecast blended from several models, with every model's own prediction shown beside it. |
-| **Evaluate** | Backtest the forecast on past sessions and see which inputs moved each supported model. |
+| **Evaluate** | Test one-session forecasts against past closes and explore which inputs influenced each supported model. |
 | **Paper trade** | Practice with stocks, options and prediction markets, set alerts, and get rebalancing suggestions. |
 | **Follow markets** | Track macro data, forex, crypto and commodities. |
 
@@ -73,9 +73,9 @@ flowchart LR
     Paper --> DB[("PostgreSQL")]
 ```
 
-**Forecasts weighted by recent error.** The ensemble blends AutoARIMA, linear regression, random forest, gradient boosting and XGBoost, and adds LightGBM and CatBoost when they are installed. Each model is scored on recent one-step forecasts, and those with lower error get more weight. See [`prediction_service.py`](./backend/prediction_service.py).
+**Forecasts weighted by recent error.** The ensemble blends AutoARIMA, linear regression, random forest, gradient boosting and XGBoost, and adds LightGBM and CatBoost when they are installed. Lower recent one-step error earns more weight. If calibration fails, available models receive equal weights. See [`prediction_service.py`](./backend/prediction_service.py).
 
-**Backtests that keep the future out.** Ensemble weights are set using only data from before the test window. SHAP values then explain the regression and tree models. See [`professional_evaluation.py`](./backend/professional_evaluation.py).
+**How to read the results.** Agreement measures how closely models predict the next close. They can agree and still be wrong. Backtests freeze weights before the test window and score one session at a time. Simulated returns assume fills at the observed close without fees or slippage. See the [methodology and limitations](./docs/backend/DATA_SPECS.md).
 
 **One boundary for outside data.** The browser only talks to the Flask API, which handles every market data provider. API keys stay on the server.
 
@@ -132,7 +132,7 @@ python api.py
 
 ```sh
 cd frontend
-npm install
+npm ci
 npm start
 ```
 
@@ -163,13 +163,15 @@ Never commit `.env` files. Follow the [deployment checklist](./docs/operations/P
 
 <br>
 
-From the repository root:
+After creating the backend virtual environment, run these checks from the repository root.
 
 ```sh
 backend/.venv/bin/pip install -r backend/requirements-dev.txt
 PYTHON_BIN=backend/.venv/bin/python bash backend/run_deterministic_backend_checks.sh
+(cd frontend && npm ci && npx playwright install chromium)
 bash frontend/run_frontend_checks.sh
 (cd frontend && npm run test:e2e)
+(cd packages/client && npm ci && npm run check)
 (cd packages/agent && npm ci && npm test)
 ```
 

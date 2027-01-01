@@ -30,12 +30,13 @@ What this gate covers:
 - auth and protected-route isolation
 - request validation, request IDs, stable error envelopes, and readiness probes
 - atomic paper trades, alert-worker behavior, and public API quota reservation
-- chart prediction append regression
+- chart reads without expensive model fits, complete session dates and forecast response validation
+- offline model fits with synthetic prices, repeated cold runs, calibration and future-data isolation
 - user state snapshot/restore/verify
 - deterministic month-style user journey harness
 - persistence mode behavior
 - JSON to Postgres backfill behavior
-- dependency auditing, migrations, and production image import smoke testing
+- in CI, dependency auditing, database migrations, production image import and network-disabled forecast tests
 
 Why it is a merge gate:
 
@@ -51,7 +52,9 @@ GitHub workflow:
 Shared command:
 
 ```bash
+(cd frontend && npm ci && npx playwright install chromium)
 bash frontend/run_frontend_checks.sh
+(cd frontend && npm run test:e2e)
 ```
 
 What this gate covers:
@@ -59,7 +62,7 @@ What this gate covers:
 - ESLint static analysis
 - frontend unit/component tests and enforced coverage floors
 - Vite production build
-- Playwright critical browser journeys
+- Playwright local sign-in, search and paper buy journey, plus mobile forecast recovery and model evaluation with mocked API responses
 - dependency auditing
 
 Why it is a merge gate:

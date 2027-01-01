@@ -94,40 +94,18 @@ GET /chart/<ticker>
 
 ## 🔮 Predictions
 
+These app routes require a signed-in user with prediction access. See [forecast inputs and evaluation](DATA_SPECS.md) for the training windows, model weights and timing assumptions.
+
 ### Predict Stock Price (Single Model)
 
 ```http
+GET /predict/models
 GET /predict/<model>/<ticker>
 ```
 
-**Description:** Generate a 7 trading-session price prediction for a single model. Supported classical routes are `LinReg`, `RandomForest`, and `XGBoost`. Legacy explicit routes `LSTM` and `Transformer` remain available.
+The model discovery route returns `optionalModels` with boolean flags for `LightGBM` and `CatBoost`. The default classical routes are `LinReg`, `RandomForest`, `GradientBoosting` and `XGBoost`. The separate `LSTM` and `Transformer` routes require the deep learning runtime.
 
-**Parameters:**
-- `model` (string, path, required): Model label used by the UI route
-- `ticker` (string, path, required): Stock ticker symbol
-
-**Response:** `200 OK`
-```json
-{
-  "symbol": "AAPL",
-  "companyName": "Apple Inc.",
-  "recentDate": "2024-11-14",
-  "recentClose": 175.43,
-  "recentPredicted": 176.12,
-  "predictions": [
-    {
-      "date": "2024-11-15",
-      "predictedClose": 176.45
-    },
-    {
-      "date": "2024-11-16",
-      "predictedClose": 177.23
-    }
-  ]
-}
-```
-
----
+A successful response includes `symbol`, `companyName`, `recentDate`, `recentClose`, `recentPredicted` and `predictions`. The seven entries contain a US exchange session date in `YYYY-MM-DD` format and a numeric `predictedClose`. The first predicted close equals `recentPredicted`.
 
 ### Predict Stock Price (Ensemble)
 
@@ -135,36 +113,16 @@ GET /predict/<model>/<ticker>
 GET /predict/ensemble/<ticker>
 ```
 
-**Description:** Generate a 7 trading-session ensemble forecast using AutoARIMA, Linear Regression, Random Forest, Gradient Boosting, and XGBoost.
+The ensemble returns the same seven-session fields, plus the following values.
 
-**Parameters:**
-- `ticker` (string, path, required): Stock ticker symbol
+| Field | Meaning |
+| --- | --- |
+| `modelsUsed` | Available components from `auto_arima`, `linear_regression`, `random_forest`, `gradient_boosting`, `xgboost`, `lightgbm` and `catboost` |
+| `modelBreakdown` | Seven prices for each model in the same order as the forecast dates |
+| `ensembleMethod` | `weighted_average`, normally weighted by inverse recent MAE, with equal weights if calibration fails |
+| `confidence` | Next-session model agreement score, bounded to 55–95. It measures dispersion and cannot estimate the probability of a correct forecast. |
 
-**Response:** `200 OK`
-```json
-{
-  "symbol": "AAPL",
-  "companyName": "Apple Inc.",
-  "recentDate": "2024-11-14",
-  "recentClose": 175.43,
-  "recentPredicted": 176.49,
-  "predictions": [
-    {
-      "date": "2024-11-15",
-      "predictedClose": 176.49
-    }
-  ],
-  "modelBreakdown": {
-    "auto_arima": [176.10, 176.25],
-    "linear_regression": [176.12, 176.30],
-    "random_forest": [176.45, 176.82],
-    "xgboost": [176.89, 177.04]
-  },
-  "modelsUsed": ["auto_arima", "linear_regression", "random_forest", "xgboost"],
-  "ensembleMethod": "weighted_average",
-  "confidence": 87.6
-}
-```
+Missing history returns HTTP 404. An unavailable optional provider, incomplete forecast or incomplete session calendar returns HTTP 503.
 
 ---
 
@@ -173,66 +131,26 @@ GET /predict/ensemble/<ticker>
 ### Backtest Model Performance
 
 ```http
-GET /evaluate/<ticker>?test_days=60&retrain_frequency=5
+GET /evaluate/<ticker>?test_days=60&fast_mode=true
 ```
 
-**Description:** Professional rolling-window backtesting with trading-session-aware horizons, a versioned feature spec, and optional SHAP explainability.
+The backtest scores one-session forecasts. Each step uses the preceding observed close. Ensemble calibration uses only data before the test window.
 
-**Parameters:**
-- `ticker` (string, path, required): Stock ticker symbol
-- `test_days` (integer, query, optional, default: 60): Number of days to backtest
-- `retrain_frequency` (integer, query, optional, default: 5): Days between model retraining
-- `fast_mode` (boolean, query, optional): Use faster evaluation settings with explanations disabled by default
-- `max_train_rows` (integer, query, optional): Cap the rolling training window for faster runs
-- `include_explanations` (boolean, query, optional): Force SHAP explainability on or off
+| Query parameter | Default and behavior |
+| --- | --- |
+| `test_days` | 60 observed sessions, minimum 5 |
+| `fast_mode` | True. Set to false for deep evaluation. |
+| `retrain_frequency` | 10 sessions in fast mode, 5 in deep mode, minimum 1 |
+| `max_train_rows` | 450 in fast mode, uncapped in deep mode, minimum 21 if supplied |
+| `include_explanations` | Off in fast mode, on in deep mode. Overrides the default when supplied. |
 
-**Response:** `200 OK`
-```json
-{
-  "ticker": "AAPL",
-  "featureSpecVersion": "prediction-stack-v3",
-  "test_period": {
-    "start_date": "2024-09-15",
-    "end_date": "2024-12-11",
-    "days": 60
-  },
-  "models": {
-    "ensemble": {
-      "metrics": {
-        "mae": 2.45,
-        "rmse": 3.21,
-        "mape": 1.42,
-        "r_squared": 0.87,
-        "directional_accuracy": 62.5
-      }
-    },
-    "random_forest": {
-      "metrics": {
-        "mae": 2.61,
-        "rmse": 3.37,
-        "mape": 1.56,
-        "r_squared": 0.84,
-        "directional_accuracy": 60.0
-      },
-      "explainability": {
-        "global_top_features": [
-          {"feature": "lag1", "meanAbsImpact": 1.42}
-        ],
-        "latest_prediction_contributors": [
-          {"feature": "lag1", "value": 175.43, "impact": 0.81}
-        ]
-      }
-    }
-  },
-  "returns": {
-    "sharpe_ratio": 1.45,
-    "max_drawdown": -8.3,
-    "total_return": 12.4,
-    "buy_hold_return": 10.2
-  },
-  "best_model": "ensemble"
-}
-```
+Invalid numeric windows return HTTP 400. Insufficient history returns HTTP 404. A successful response includes the following fields.
+
+- `ticker`, `featureSpecVersion`, `test_period` and `evaluationOptions` identify the run.
+- `dates`, `actuals` and each model’s `predictions` are aligned by session.
+- `models` includes the ensemble, each component and two naive benchmarks. Each entry contains `metrics` with `mae`, `rmse`, `mape`, `r_squared` and `directional_accuracy`. Supported models may include SHAP `explainability` with `global_top_features` and `latest_prediction_contributors`.
+- `best_model` is the model with the lowest unrounded MAPE.
+- `returns` describes a simulated ensemble strategy. Its `outperformance` is measured in percentage points against buy-and-hold, before transaction costs.
 
 ---
 
